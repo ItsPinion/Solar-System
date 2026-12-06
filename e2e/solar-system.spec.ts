@@ -34,6 +34,32 @@ test("searches for Earth, selects it, shows information and focuses the camera",
   await expect(page.locator("#object-info-panel")).toBeHidden();
 });
 
+test("shows live object telemetry and follows the selected object until manual camera input", async ({ page, isMobile }) => {
+  await page.goto("/");
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  await page.getByRole("searchbox", { name: "Search celestial objects" }).fill("Earth");
+  await page.getByRole("button", { name: "Earth, planet" }).click();
+
+  const info = page.locator("#object-info-details");
+  await expect(info).toContainText("APPROX. MODEL RADIUS");
+  await expect(info).toContainText("MODEL DISTANCE FROM SUN · LIVE");
+  await expect(info).toContainText("WORLD POSITION · LIVE");
+  await expect(info).toContainText("VELOCITY · LIVE");
+  await expect(page.locator("#object-track-toggle")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#object-track-toggle")).toContainText("Camera follow: ON");
+
+  const livePosition = info.locator('[data-live-value="position"]');
+  await expect(livePosition).not.toHaveText("Calculating…");
+  if (isMobile) {
+    await page.locator("#object-track-toggle").click();
+  } else {
+    await page.locator("#scene-canvas").hover({ position: { x: 450, y: 350 } });
+    await page.mouse.wheel(0, -120);
+  }
+  await expect(page.locator("#object-track-toggle")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#object-track-toggle")).toContainText("Camera follow: OFF");
+});
+
 test("supports pause, resume, speed selection and simulation time stepping", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Pause" }).click();

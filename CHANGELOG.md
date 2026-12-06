@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Added
+- Expanded selected-object information with approximate model radius, category, parent-body or mission context, and live distance, world-position, and velocity telemetry.
+- Automatically follow a selected object with the camera; manual camera orbit or zoom disables follow, and selecting the object again resumes it.
+
 ## [1.0.1] - 2026-12-07
 
 ### Performance

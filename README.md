@@ -17,8 +17,9 @@ An interactive, cinematic 3D solar-system explorer built with **Three.js**, **Ty
 
 ### Interact with celestial objects
 - Search the catalogue by object name or category; matching is case- and accent-insensitive.
-- Select an object to inspect its description, category, parent body, and model-space details.
-- Smoothly focus the camera on selected objects and optionally track their orbital movement.
+- Select any catalogued object in the scene or search results to inspect its category, parent or mission context, approximate model radius, and live telemetry.
+- Monitor live distance from the Sun, world-space coordinates, and estimated velocity while the simulation runs.
+- The camera automatically follows the selected object after selection; manual camera orbit or zoom releases follow. Select the object again or use the follow control to resume.
 - Drag major planets, the Sun, and background stars. Dragged objects return to their orbital/home positions when released.
 - Toggle eight independent scene layers.
 

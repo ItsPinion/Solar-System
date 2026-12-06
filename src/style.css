@@ -558,7 +558,7 @@ body { background: #0b1120; }
   right: 34px;
   bottom: 88px;
   width: min(330px, calc(100vw - 68px));
-  max-height: min(48vh, 390px);
+  max-height: min(62vh, 520px);
   overflow: auto;
   padding: 17px;
   border: 1px solid rgba(132, 165, 204, 0.24);
@@ -808,7 +808,7 @@ body { background: #0b1120; }
 @media (max-height: 680px) and (max-width: 600px) {
   .search-panel { max-height: 27dvh; }
   .search-results { max-height: 14dvh; }
-  .object-info-panel { max-height: 32dvh; }
+  .object-info-panel { max-height: 44dvh; }
   .layers-panel { max-height: 52dvh; }
 }
 

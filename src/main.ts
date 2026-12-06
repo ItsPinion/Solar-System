@@ -109,7 +109,11 @@ let cameraFocusTransition: CameraFocusTransition | null = null;
 function cancelCameraFocus(): void {
   cameraFocusTransition = null;
 }
-controls.addEventListener("start", cancelCameraFocus);
+controls.addEventListener("start", () => {
+  cancelCameraFocus();
+  // Any direct orbit/zoom gesture takes control away from automatic follow.
+  if (isTrackingSelectedObject) setObjectTracking(false);
+});
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.target.set(0, 0, 0);
 controls.update();
@@ -1042,8 +1046,8 @@ function setObjectTracking(enabled: boolean): void {
   isTrackingSelectedObject = enabled && selectedSearchObject !== null;
   objectTrackToggle.setAttribute("aria-pressed", String(isTrackingSelectedObject));
   objectTrackToggle.textContent = isTrackingSelectedObject
-    ? "Stop tracking"
-    : "Track orbital movement";
+    ? "Camera follow: ON · Stop following"
+    : "Camera follow: OFF · Follow object";
 
   if (isTrackingSelectedObject && selectedSearchObject) {
     selectedSearchObject.object.getWorldPosition(previousTrackedPosition);
@@ -1068,13 +1072,44 @@ const infoDescriptions: Record<string, string> = {
 
 const infoPosition = new THREE.Vector3();
 const infoSunPosition = new THREE.Vector3();
+const infoPreviousPosition = new THREE.Vector3();
+const infoVelocity = new THREE.Vector3();
+const liveInfoValues: Record<string, HTMLElement> = {};
+let hasInfoPreviousPosition = false;
+let lastInfoTelemetryTime = 0;
 
-function addInfoDetail(label: string, value: string): void {
+function addInfoDetail(label: string, value: string, liveKey?: string): void {
   const term = document.createElement("dt");
   term.textContent = label;
   const description = document.createElement("dd");
   description.textContent = value;
+  if (liveKey) {
+    description.dataset.liveValue = liveKey;
+    liveInfoValues[liveKey] = description;
+  }
   objectInfoDetails.append(term, description);
+}
+
+function updateSelectedObjectTelemetry(force = false): void {
+  if (!selectedSearchObject || objectInfoPanel.hidden) return;
+  const now = performance.now();
+  if (!force && now - lastInfoTelemetryTime < 100) return;
+  const elapsed = lastInfoTelemetryTime > 0 ? (now - lastInfoTelemetryTime) / 1000 : 0;
+  lastInfoTelemetryTime = now;
+
+  selectedSearchObject.object.getWorldPosition(infoPosition);
+  sunMesh.getWorldPosition(infoSunPosition);
+  const distanceFromSun = infoPosition.distanceTo(infoSunPosition);
+  if (liveInfoValues.distance) liveInfoValues.distance.textContent = `${distanceFromSun.toFixed(3)} scene units`;
+  if (liveInfoValues.position) {
+    liveInfoValues.position.textContent = `${infoPosition.x.toFixed(2)}, ${infoPosition.y.toFixed(2)}, ${infoPosition.z.toFixed(2)}`;
+  }
+  if (hasInfoPreviousPosition && elapsed > 0) {
+    infoVelocity.subVectors(infoPosition, infoPreviousPosition).divideScalar(elapsed);
+    if (liveInfoValues.velocity) liveInfoValues.velocity.textContent = `${infoVelocity.length().toFixed(4)} scene units/s`;
+  }
+  infoPreviousPosition.copy(infoPosition);
+  hasInfoPreviousPosition = true;
 }
 
 function focusCameraOnObject(entry: SearchResult): void {
@@ -1105,24 +1140,30 @@ function focusCameraOnObject(entry: SearchResult): void {
 function showObjectInfo(entry: SearchResult): void {
   setObjectTracking(false);
   selectedSearchObject = entry;
-  objectTrackToggle.setAttribute("aria-pressed", "false");
-  objectTrackToggle.textContent = "Track orbital movement";
+  objectTrackToggle.setAttribute("aria-pressed", "true");
+  objectTrackToggle.textContent = "Camera follow: ON · Stop following";
   focusCameraOnObject(entry);
+  setObjectTracking(true);
   objectInfoCategory.textContent = entry.category.toUpperCase();
   objectInfoName.textContent = entry.name;
   objectInfoDescription.textContent = infoDescriptions[entry.category] ?? "A named object in the interactive Solar System model.";
   objectInfoDetails.replaceChildren();
+  for (const key of Object.keys(liveInfoValues)) delete liveInfoValues[key];
+  hasInfoPreviousPosition = false;
+  lastInfoTelemetryTime = 0;
 
   const parentName = entry.object.userData.parentName;
   if (typeof parentName === "string" && parentName) {
     addInfoDetail("PARENT BODY", parentName);
   }
 
-  entry.object.getWorldPosition(infoPosition);
-  sunMesh.getWorldPosition(infoSunPosition);
-  const distanceFromSun = infoPosition.distanceTo(infoSunPosition);
-  addInfoDetail("MODEL DISTANCE", distanceFromSun.toFixed(3) + " scene units");
-  addInfoDetail("MODEL POSITION", infoPosition.x.toFixed(2) + ", " + infoPosition.y.toFixed(2) + ", " + infoPosition.z.toFixed(2));
+  const bounds = new THREE.Box3().setFromObject(entry.object);
+  const objectRadius = bounds.isEmpty() ? 0 : bounds.getBoundingSphere(new THREE.Sphere()).radius;
+  addInfoDetail("APPROX. MODEL RADIUS", `${objectRadius.toFixed(3)} scene units`);
+  addInfoDetail("MODEL DISTANCE FROM SUN · LIVE", "Calculating…", "distance");
+  addInfoDetail("WORLD POSITION · LIVE", "Calculating…", "position");
+  addInfoDetail("VELOCITY · LIVE", "Calculating…", "velocity");
+  addInfoDetail("SIMULATION CATEGORY", entry.category);
 
   const missionType = entry.object.userData.missionType;
   if (typeof missionType === "string" && missionType) {
@@ -1130,6 +1171,7 @@ function showObjectInfo(entry: SearchResult): void {
   }
 
   objectInfoPanel.hidden = false;
+  updateSelectedObjectTelemetry(true);
   renderSearchResults();
   setStatus("SELECTED " + entry.name);
 }
@@ -1833,13 +1875,14 @@ function animate(): void {
   }
 
   controls.update();
+  updateSelectedObjectTelemetry();
   if (cinematicSpace) {
     cinematicSpace.update(elapsedTime);
     cinematicSpace.render();
   } else {
     renderer.render(scene, camera);
   }
-  if (appState && !appState.classList.contains("is-hidden")) {
+  if (!hasFatalAppError && appState && !appState.classList.contains("is-hidden")) {
     appState.classList.add("is-hidden");
   }
   requestAnimationFrame(animate);
@@ -1857,7 +1900,10 @@ function onResize(): void {
 
 window.addEventListener("resize", onResize);
 
+let hasFatalAppError = false;
+
 function showAppError(message: string): void {
+  hasFatalAppError = true;
   if (appState && appStateMessage) {
     appState.classList.remove("is-hidden");
     appState.classList.add("is-error");
