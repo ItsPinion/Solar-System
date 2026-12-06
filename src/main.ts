@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { createCinematicSpace } from "./cinematic";
 import { createExtendedSolarSystem } from "./populations";
 import { adjustSimulationTime, findSearchMatches, formatSimulationTime, normalizeSearchText } from "./core.js";
 import {
@@ -124,7 +123,28 @@ depthFillLight.position.set(18, 14, 22);
 scene.add(depthFillLight);
 
 // Procedural nebula sky, cinematic color grade, and HDR-style bloom.
-const cinematicSpace = createCinematicSpace(scene, camera, renderer);
+type CinematicSpace = {
+  update(time: number): void;
+  render(): void;
+  resize(width: number, height: number, pixelRatio: number): void;
+};
+
+let cinematicSpace: CinematicSpace | null = null;
+
+// Post-processing is a visual enhancement, so load it separately from the
+// core scene. The scene remains usable while the cinematic chunk downloads.
+void import("./cinematic")
+  .then(({ createCinematicSpace }) => {
+    cinematicSpace = createCinematicSpace(scene, camera, renderer);
+    cinematicSpace.resize(
+      window.innerWidth,
+      window.innerHeight,
+      renderer.getPixelRatio(),
+    );
+  })
+  .catch((error: unknown) => {
+    console.warn("Cinematic post-processing could not be loaded; using the standard renderer.", error);
+  });
 
 // -----------------------------------------------------------------------------
 // Deep-space star field
@@ -1812,9 +1832,13 @@ function animate(): void {
     previousTrackedPosition.copy(currentTrackedPosition);
   }
 
-  cinematicSpace.update(elapsedTime);
   controls.update();
-  cinematicSpace.render();
+  if (cinematicSpace) {
+    cinematicSpace.update(elapsedTime);
+    cinematicSpace.render();
+  } else {
+    renderer.render(scene, camera);
+  }
   if (appState && !appState.classList.contains("is-hidden")) {
     appState.classList.add("is-hidden");
   }
@@ -1828,7 +1852,7 @@ function onResize(): void {
   const pixelRatio = Math.min(window.devicePixelRatio || 1, compact ? 1.25 : 1.75);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
-  cinematicSpace.resize(window.innerWidth, window.innerHeight, pixelRatio);
+  cinematicSpace?.resize(window.innerWidth, window.innerHeight, pixelRatio);
 }
 
 window.addEventListener("resize", onResize);

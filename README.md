@@ -73,6 +73,8 @@ Open the local URL printed by Vite.
 
 ## Architecture
 
+The cinematic post-processing pipeline (bloom and color grading) is loaded as a separate chunk after the core scene starts. The scene renders immediately with the standard renderer while those optional effects download. If the effects chunk fails, the simulation continues without post-processing.
+
 ```text
 .
 ├── .github/
@@ -83,7 +85,7 @@ Open the local URL printed by Vite.
 │   ├── main.ts             # Scene setup, interaction, and simulation loop
 │   ├── populations.ts      # Moons, asteroids, comets, spacecraft, and layers
 │   ├── surfaces.ts         # Procedural surface and atmospheric materials
-│   ├── cinematic.ts        # Space environment and rendering effects
+│   ├── cinematic.ts        # Lazily loaded space environment and rendering effects
 │   ├── core.js             # Pure catalogue and simulation-time utilities
 │   └── core.d.ts           # TypeScript declarations for core utilities
 ├── tests/

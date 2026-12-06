@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.1] - 2026-12-07
+
+### Performance
+- Split cinematic post-processing into a lazy-loaded chunk so the core scene can begin rendering without waiting for bloom and color-grading modules.
+- Keep the standard renderer active while post-processing loads, with a graceful fallback if the optional effects chunk fails.
+
 ## [1.0.0] - 2026-12-07
 
 ### Added
