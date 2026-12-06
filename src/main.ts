@@ -66,8 +66,23 @@ controls.enablePan = false;
 // Zoom is handled explicitly below so wheel input works consistently over
 // the canvas and the floating HUD. OrbitControls remains responsible for orbiting.
 controls.enableZoom = false;
-controls.minDistance = 8;
+controls.minDistance = 0.5;
 controls.maxDistance = 1120;
+
+interface CameraFocusTransition {
+  startPosition: THREE.Vector3;
+  endPosition: THREE.Vector3;
+  startTarget: THREE.Vector3;
+  endTarget: THREE.Vector3;
+  elapsed: number;
+  duration: number;
+}
+
+let cameraFocusTransition: CameraFocusTransition | null = null;
+
+function cancelCameraFocus(): void {
+  cameraFocusTransition = null;
+}
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.target.set(0, 0, 0);
 controls.update();
@@ -75,6 +90,7 @@ renderer.domElement.style.touchAction = "none";
 
 function handleSceneZoom(event: WheelEvent): void {
   event.preventDefault();
+  cancelCameraFocus();
   if (!controls.enabled) return;
 
   const offset = camera.position.clone().sub(controls.target);
@@ -1013,8 +1029,34 @@ function addInfoDetail(label: string, value: string): void {
   objectInfoDetails.append(term, description);
 }
 
+function focusCameraOnObject(entry: SearchResult): void {
+  solarSystem.updateMatrixWorld(true);
+  entry.object.updateWorldMatrix(true, true);
+
+  const target = entry.object.getWorldPosition(new THREE.Vector3());
+  const bounds = new THREE.Box3().setFromObject(entry.object);
+  const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+  if (!bounds.isEmpty()) target.copy(sphere.center);
+  const objectRadius = Number.isFinite(sphere.radius) ? sphere.radius : 0;
+  const focusDistance = THREE.MathUtils.clamp(objectRadius * 4.5, 1.25, 36);
+
+  const viewDirection = camera.position.clone().sub(controls.target);
+  if (viewDirection.lengthSq() < 0.0001) viewDirection.set(1, 0.65, 1);
+  viewDirection.normalize();
+
+  cameraFocusTransition = {
+    startPosition: camera.position.clone(),
+    endPosition: target.clone().addScaledVector(viewDirection, focusDistance),
+    startTarget: controls.target.clone(),
+    endTarget: target,
+    elapsed: 0,
+    duration: 1.05,
+  };
+}
+
 function showObjectInfo(entry: SearchResult): void {
   selectedSearchObject = entry;
+  focusCameraOnObject(entry);
   objectInfoCategory.textContent = entry.category.toUpperCase();
   objectInfoName.textContent = entry.name;
   objectInfoDescription.textContent = infoDescriptions[entry.category] ?? "A named object in the interactive Solar System model.";
@@ -1233,6 +1275,7 @@ function beginDrag(event: PointerEvent): void {
 
 function onPointerDown(event: PointerEvent): void {
   if (event.button !== 0 || isDragging || isReturning) return;
+  cancelCameraFocus();
   pointerPressX = event.clientX;
   pointerPressY = event.clientY;
   pointerMovedDuringPress = false;
@@ -1448,6 +1491,7 @@ window.addEventListener("pointercancel", releaseDrag);
 
 // Reset the system's position without stopping orbital or axial rotation.
 function resetSolarSystem(): void {
+  cancelCameraFocus();
   isDragging = false;
   isDraggingSun = false;
   draggingPlanet = null;
@@ -1627,6 +1671,18 @@ function animate(): void {
       isReturning = false;
       refreshIdleStatus();
     }
+  }
+
+  if (cameraFocusTransition) {
+    const transition = cameraFocusTransition;
+    transition.elapsed = Math.min(transition.elapsed + delta, transition.duration);
+    const progress = transition.elapsed / transition.duration;
+    const eased = progress * progress * (3 - 2 * progress);
+
+    camera.position.lerpVectors(transition.startPosition, transition.endPosition, eased);
+    controls.target.lerpVectors(transition.startTarget, transition.endTarget, eased);
+
+    if (progress >= 1) cameraFocusTransition = null;
   }
 
   cinematicSpace.update(elapsedTime);
