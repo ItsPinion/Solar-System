@@ -642,3 +642,22 @@ body { background: #0b1120; }
     width: min(310px, calc(100vw - 40px));
   }
 }
+
+.object-track-toggle {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(112, 174, 235, 0.32);
+  border-radius: 7px;
+  background: rgba(73, 132, 190, 0.12);
+  color: #c6def8;
+  font: 600 10px "Manrope", sans-serif;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.object-track-toggle:hover,
+.object-track-toggle[aria-pressed="true"] {
+  border-color: rgba(112, 190, 255, 0.72);
+  background: rgba(73, 145, 215, 0.24);
+}

@@ -31,6 +31,7 @@ const objectInfoName = document.querySelector<HTMLHeadingElement>("#object-info-
 const objectInfoDescription = document.querySelector<HTMLParagraphElement>("#object-info-description")!;
 const objectInfoDetails = document.querySelector<HTMLDListElement>("#object-info-details")!;
 const objectInfoClose = document.querySelector<HTMLButtonElement>("#object-info-close")!;
+const objectTrackToggle = document.querySelector<HTMLButtonElement>("#object-track-toggle")!;
 
 if (!appRoot || !canvas || !statusLabel || !statusDot || !centerHint || !resetButton || !layersToggle || !layersPanel) {
   throw new Error("The scene could not be initialized: required UI elements are missing.");
@@ -1004,6 +1005,25 @@ const searchableObjects: SearchResult[] = [
 ].sort((a, b) => a.name.localeCompare(b.name));
 
 let selectedSearchObject: SearchResult | null = null;
+let isTrackingSelectedObject = false;
+const previousTrackedPosition = new THREE.Vector3();
+const currentTrackedPosition = new THREE.Vector3();
+const trackingMovement = new THREE.Vector3();
+
+function setObjectTracking(enabled: boolean): void {
+  isTrackingSelectedObject = enabled && selectedSearchObject !== null;
+  objectTrackToggle.setAttribute("aria-pressed", String(isTrackingSelectedObject));
+  objectTrackToggle.textContent = isTrackingSelectedObject
+    ? "Stop tracking"
+    : "Track orbital movement";
+
+  if (isTrackingSelectedObject && selectedSearchObject) {
+    selectedSearchObject.object.getWorldPosition(previousTrackedPosition);
+    setStatus("TRACKING " + selectedSearchObject.name);
+  } else {
+    refreshIdleStatus();
+  }
+}
 
 const infoDescriptions: Record<string, string> = {
   Star: "The central star of this planetary system, providing the light and gravity that shape the system.",
@@ -1055,7 +1075,10 @@ function focusCameraOnObject(entry: SearchResult): void {
 }
 
 function showObjectInfo(entry: SearchResult): void {
+  setObjectTracking(false);
   selectedSearchObject = entry;
+  objectTrackToggle.setAttribute("aria-pressed", "false");
+  objectTrackToggle.textContent = "Track orbital movement";
   focusCameraOnObject(entry);
   objectInfoCategory.textContent = entry.category.toUpperCase();
   objectInfoName.textContent = entry.name;
@@ -1084,6 +1107,7 @@ function showObjectInfo(entry: SearchResult): void {
 }
 
 function hideObjectInfo(): void {
+  setObjectTracking(false);
   objectInfoPanel.hidden = true;
   selectedSearchObject = null;
   renderSearchResults();
@@ -1091,6 +1115,9 @@ function hideObjectInfo(): void {
 }
 
 objectInfoClose.addEventListener("click", hideObjectInfo);
+objectTrackToggle.addEventListener("click", () => {
+  setObjectTracking(!isTrackingSelectedObject);
+});
 
 function normalizeSearchText(value: string): string {
   return value
@@ -1244,6 +1271,11 @@ function setStatus(label: string): void {
 }
 
 function refreshIdleStatus(): void {
+  if (isTrackingSelectedObject && selectedSearchObject) {
+    setStatus("TRACKING " + selectedSearchObject.name);
+    return;
+  }
+
   const anyPlanetReturning = orbitingPlanets.some((planet) => planet.isReturning);
   if (!isDragging && !isReturning && !anyPlanetReturning && starReturnStates.length === 0) {
     setStatus("READY");
@@ -1492,6 +1524,7 @@ window.addEventListener("pointercancel", releaseDrag);
 // Reset the system's position without stopping orbital or axial rotation.
 function resetSolarSystem(): void {
   cancelCameraFocus();
+  setObjectTracking(false);
   isDragging = false;
   isDraggingSun = false;
   draggingPlanet = null;
@@ -1683,6 +1716,14 @@ function animate(): void {
     controls.target.lerpVectors(transition.startTarget, transition.endTarget, eased);
 
     if (progress >= 1) cameraFocusTransition = null;
+  }
+
+  if (isTrackingSelectedObject && selectedSearchObject) {
+    selectedSearchObject.object.getWorldPosition(currentTrackedPosition);
+    trackingMovement.subVectors(currentTrackedPosition, previousTrackedPosition);
+    camera.position.add(trackingMovement);
+    controls.target.add(trackingMovement);
+    previousTrackedPosition.copy(currentTrackedPosition);
   }
 
   cinematicSpace.update(elapsedTime);
