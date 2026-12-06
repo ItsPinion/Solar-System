@@ -53,7 +53,7 @@ const camera = new THREE.PerspectiveCamera(
 camera.position.set(9, 18, 30);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.matchMedia("(max-width: 760px)").matches ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -64,9 +64,8 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.055;
 controls.enablePan = false;
 
-// Zoom is handled explicitly below so wheel input works consistently over
-// the canvas and the floating HUD. OrbitControls remains responsible for orbiting.
-controls.enableZoom = false;
+// OrbitControls provides wheel zoom on desktop and pinch-to-zoom on touch devices.
+controls.enableZoom = true;
 controls.minDistance = 0.5;
 controls.maxDistance = 1120;
 
@@ -84,30 +83,11 @@ let cameraFocusTransition: CameraFocusTransition | null = null;
 function cancelCameraFocus(): void {
   cameraFocusTransition = null;
 }
+controls.addEventListener("start", cancelCameraFocus);
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.target.set(0, 0, 0);
 controls.update();
 renderer.domElement.style.touchAction = "none";
-
-function handleSceneZoom(event: WheelEvent): void {
-  event.preventDefault();
-  cancelCameraFocus();
-  if (!controls.enabled) return;
-
-  const offset = camera.position.clone().sub(controls.target);
-  const distance = offset.length();
-  const nextDistance = THREE.MathUtils.clamp(
-    distance * Math.exp(event.deltaY * 0.0012),
-    controls.minDistance,
-    controls.maxDistance,
-  );
-
-  offset.setLength(nextDistance);
-  camera.position.copy(controls.target).add(offset);
-  controls.update();
-}
-
-window.addEventListener("wheel", handleSceneZoom, { passive: false, capture: true });
 
 // A small amount of ambient light lets the dark side of planets remain visible.
 scene.add(new THREE.AmbientLight(0x7184b5, 0.30));
@@ -1735,7 +1715,7 @@ function animate(): void {
 function onResize(): void {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  const pixelRatio = Math.min(window.devicePixelRatio, 2);
+  const pixelRatio = Math.min(window.devicePixelRatio, window.matchMedia("(max-width: 760px)").matches ? 1.5 : 2);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   cinematicSpace.resize(window.innerWidth, window.innerHeight, pixelRatio);
