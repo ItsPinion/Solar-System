@@ -10,7 +10,12 @@
   </head>
   <body>
     <main id="app">
-      <canvas id="scene-canvas" aria-label="Interactive 3D solar system"></canvas>
+      <canvas id="scene-canvas" tabindex="0" aria-label="Interactive 3D solar system. Use the object search to select a celestial body, or use the mouse or touch to explore the scene." aria-describedby="keyboard-help" aria-keyshortcuts="Slash Space R Escape"></canvas>
+      <div id="app-state" class="app-state" role="status" aria-live="polite">
+        <span class="app-state-indicator"></span>
+        <span id="app-state-message">Preparing the solar system…</span>
+      </div>
+      <p id="keyboard-help" class="visually-hidden">Keyboard: press slash to focus object search, Escape to close panels, Space to pause or resume, and R to reset the scene.</p>
 
       <header class="topbar">
         <div class="brand">
@@ -23,7 +28,7 @@
 
         <div class="status-wrap">
           <span class="status-dot" id="status-dot"></span>
-          <span id="status-label">READY</span>
+          <span id="status-label" aria-live="polite">READY</span>
         </div>
       </header>
 
@@ -68,7 +73,7 @@
           <button id="search-clear" type="button" aria-label="Clear search" hidden>×</button>
         </div>
         <p id="search-summary" class="search-summary">Loading named objects…</p>
-        <div id="search-results" class="search-results" role="listbox" aria-label="Search results"></div>
+        <div id="search-results" class="search-results" role="group" aria-label="Search results"></div>
       </section>
 
       <aside id="object-info-panel" class="object-info-panel" aria-label="Celestial object information" aria-live="polite" hidden>

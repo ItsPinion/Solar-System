@@ -14,6 +14,8 @@ import "./style.css";
 
 const appRoot = document.querySelector<HTMLElement>("#app");
 const canvas = document.querySelector<HTMLCanvasElement>("#scene-canvas");
+const appState = document.querySelector<HTMLElement>("#app-state");
+const appStateMessage = document.querySelector<HTMLElement>("#app-state-message");
 const statusLabel = document.querySelector<HTMLSpanElement>("#status-label");
 const statusDot = document.querySelector<HTMLSpanElement>("#status-dot");
 const centerHint = document.querySelector<HTMLDivElement>("#center-hint");
@@ -59,8 +61,25 @@ const camera = new THREE.PerspectiveCamera(
 );
 camera.position.set(9, 18, 30);
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.matchMedia("(max-width: 760px)").matches ? 1.5 : 2));
+const isCompactDevice = window.matchMedia("(max-width: 760px)").matches;
+let renderer: THREE.WebGLRenderer;
+try {
+  renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: !isCompactDevice,
+    alpha: false,
+    powerPreference: "high-performance",
+    stencil: false,
+  });
+} catch (error) {
+  if (appState && appStateMessage) {
+    appState.classList.add("is-error");
+    appStateMessage.textContent = "WebGL is unavailable. Enable hardware acceleration or try another browser.";
+  }
+  if (statusLabel) statusLabel.textContent = "WEBGL UNAVAILABLE";
+  throw error;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompactDevice ? 1.25 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1143,8 +1162,8 @@ function renderSearchResults(): void {
     const option = document.createElement("button");
     option.type = "button";
     option.className = "search-result";
-    option.setAttribute("role", "option");
-    option.setAttribute("aria-selected", String(selectedSearchObject?.object === entry.object));
+    option.setAttribute("aria-label", `${entry.name}, ${entry.category}`);
+    option.setAttribute("aria-pressed", String(selectedSearchObject?.object === entry.object));
 
     const name = document.createElement("span");
     name.className = "search-result-name";
@@ -1548,7 +1567,35 @@ function resetSolarSystem(): void {
 
 resetButton.addEventListener("click", resetSolarSystem);
 window.addEventListener("keydown", (event: KeyboardEvent) => {
-  if (event.key.toLowerCase() === "r") resetSolarSystem();
+  const target = event.target;
+  const isEditing = target instanceof HTMLElement
+    && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+
+  if (event.key === "Escape") {
+    if (layersPanel.classList.contains("is-open")) {
+      layersPanel.classList.remove("is-open");
+      layersToggle.setAttribute("aria-expanded", "false");
+      layersToggle.focus();
+    } else if (!objectInfoPanel.hidden) {
+      hideObjectInfo();
+      searchInput.focus();
+    } else if (document.activeElement === searchInput) {
+      searchInput.blur();
+    }
+    return;
+  }
+
+  if (isEditing || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "/") {
+    event.preventDefault();
+    searchInput.focus();
+  } else if (event.code === "Space" && !(target instanceof HTMLButtonElement)) {
+    event.preventDefault();
+    simulationPaused = !simulationPaused;
+    updateSimulationControls();
+  } else if (event.key.toLowerCase() === "r") {
+    resetSolarSystem();
+  }
 });
 
 // -----------------------------------------------------------------------------
@@ -1622,6 +1669,10 @@ trajectoriesToggle.addEventListener("change", () => {
 });
 
 function animate(): void {
+  if (document.hidden || renderer.getContext().isContextLost()) {
+    requestAnimationFrame(animate);
+    return;
+  }
   const realDelta = Math.min(clock.getDelta(), 0.04);
   const delta = simulationPaused ? 0 : realDelta * simulationSpeedMultiplier;
   simulationTime += delta;
@@ -1785,17 +1836,51 @@ function animate(): void {
   cinematicSpace.update(elapsedTime);
   controls.update();
   cinematicSpace.render();
+  if (appState && !appState.classList.contains("is-hidden")) {
+    appState.classList.add("is-hidden");
+  }
   requestAnimationFrame(animate);
 }
 
 function onResize(): void {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  const pixelRatio = Math.min(window.devicePixelRatio, window.matchMedia("(max-width: 760px)").matches ? 1.5 : 2);
+  const compact = window.matchMedia("(max-width: 760px)").matches;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, compact ? 1.25 : 1.75);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   cinematicSpace.resize(window.innerWidth, window.innerHeight, pixelRatio);
 }
 
 window.addEventListener("resize", onResize);
+
+function showAppError(message: string): void {
+  if (appState && appStateMessage) {
+    appState.classList.remove("is-hidden");
+    appState.classList.add("is-error");
+    appStateMessage.textContent = message;
+  }
+  setStatus("RENDER ERROR");
+}
+
+window.addEventListener("error", (event) => {
+  showAppError("A rendering error occurred. Try refreshing the page.");
+  console.error("Solar system runtime error:", event.error ?? event.message);
+});
+window.addEventListener("unhandledrejection", (event) => {
+  showAppError("An unexpected error occurred. Try refreshing the page.");
+  console.error("Solar system unhandled rejection:", event.reason);
+});
+renderer.domElement.addEventListener("webglcontextlost", (event) => {
+  event.preventDefault();
+  showAppError("Graphics context lost. Refresh the page to restore the simulation.");
+});
+renderer.domElement.addEventListener("webglcontextrestored", () => {
+  showAppError("Graphics context restored. Refresh to restart the simulation.");
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) clock.getDelta();
+});
+
 animate();
