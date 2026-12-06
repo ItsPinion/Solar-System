@@ -27,10 +27,47 @@
         </div>
       </header>
 
+      <section id="search-panel" class="search-panel" aria-label="Celestial object search">
+        <div class="search-heading">
+          <span>OBJECT CATALOGUE</span>
+          <span id="search-count">LOADING</span>
+        </div>
+        <div class="search-field">
+          <input
+            id="object-search"
+            type="search"
+            placeholder="Search planets, moons, comets..."
+            autocomplete="off"
+            aria-label="Search celestial objects"
+            aria-controls="search-results"
+          />
+          <button id="search-clear" type="button" aria-label="Clear search" hidden>×</button>
+        </div>
+        <p id="search-summary" class="search-summary">Loading named objects…</p>
+        <div id="search-results" class="search-results" role="listbox" aria-label="Search results"></div>
+      </section>
+
+      <aside id="object-info-panel" class="object-info-panel" aria-label="Celestial object information" aria-live="polite" hidden>
+        <div class="object-info-heading">
+          <div>
+            <p id="object-info-category" class="panel-kicker">CELESTIAL OBJECT</p>
+            <h2 id="object-info-name">Object name</h2>
+          </div>
+          <button id="object-info-close" type="button" aria-label="Close object information">×</button>
+        </div>
+        <p id="object-info-description" class="object-info-description"></p>
+        <dl id="object-info-details" class="object-info-details"></dl>
+        <p class="object-info-note">Distances and coordinates use the simulation's compressed scene scale, not real astronomical units.</p>
+      </aside>
+
       <section class="instruction-panel">
         <p class="panel-kicker">INTERACTIVE SOLAR SYSTEM</p>
         <h2>Explore the whole system.</h2>
         <p class="instruction-copy">From the inner planets to the distant Oort Cloud: moons, dwarf planets, small bodies, comets and spacecraft are now included.</p>
+        <div class="control-row">
+          <span class="control-key">CLICK</span>
+          <span>Open an object's information</span>
+        </div>
         <div class="control-row">
           <span class="control-key">LMB</span>
           <span>Drag a planet or star</span>

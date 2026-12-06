@@ -20,6 +20,17 @@ const centerHint = document.querySelector<HTMLDivElement>("#center-hint");
 const resetButton = document.querySelector<HTMLButtonElement>("#reset-button");
 const layersToggle = document.querySelector<HTMLButtonElement>("#layers-toggle");
 const layersPanel = document.querySelector<HTMLElement>("#layers-panel");
+const searchInput = document.querySelector<HTMLInputElement>("#object-search")!;
+const searchResults = document.querySelector<HTMLDivElement>("#search-results")!;
+const searchSummary = document.querySelector<HTMLParagraphElement>("#search-summary")!;
+const searchCount = document.querySelector<HTMLSpanElement>("#search-count")!;
+const searchClearButton = document.querySelector<HTMLButtonElement>("#search-clear")!;
+const objectInfoPanel = document.querySelector<HTMLElement>("#object-info-panel")!;
+const objectInfoCategory = document.querySelector<HTMLParagraphElement>("#object-info-category")!;
+const objectInfoName = document.querySelector<HTMLHeadingElement>("#object-info-name")!;
+const objectInfoDescription = document.querySelector<HTMLParagraphElement>("#object-info-description")!;
+const objectInfoDetails = document.querySelector<HTMLDListElement>("#object-info-details")!;
+const objectInfoClose = document.querySelector<HTMLButtonElement>("#object-info-close")!;
 
 if (!appRoot || !canvas || !statusLabel || !statusDot || !centerHint || !resetButton || !layersToggle || !layersPanel) {
   throw new Error("The scene could not be initialized: required UI elements are missing.");
@@ -408,6 +419,7 @@ coronaMesh.renderOrder = 2;
 sunAxis.add(coronaMesh);
 sunMesh.castShadow = false;
 sunMesh.receiveShadow = false;
+sunMesh.userData.celestialName = "SUN";
 sunAxis.add(sunMesh);
 
 const sunLight = new THREE.PointLight(0xffb04f, 145, 100, 2);
@@ -889,6 +901,7 @@ for (const config of planetConfigs) {
     new THREE.SphereGeometry(config.radius, 96, 64),
     planetMaterial,
   );
+  planet.userData.celestialName = config.name;
   planet.position.set(config.distance, 0, 0);
   planet.scale.setScalar(PLANET_BODY_SCALE);
   planet.rotation.z = THREE.MathUtils.degToRad(config.name === "URANUS" ? 82 : 8);
@@ -955,6 +968,165 @@ for (const config of planetConfigs) {
 
 // All extended populations are attached to the same moving solar-system root.
 const extendedSystem = createExtendedSolarSystem(solarSystem, orbitingPlanets);
+
+// One scene-backed catalogue is shared by search and the later selection features.
+// Each entry points to the actual moving Three.js object, not a copied position.
+interface SearchResult {
+  name: string;
+  category: string;
+  object: THREE.Object3D;
+}
+
+const searchableObjects: SearchResult[] = [
+  { name: "SUN", category: "Star", object: sunMesh },
+  ...orbitingPlanets.map((planet) => ({
+    name: planet.name,
+    category: "Planet",
+    object: planet.mesh,
+  })),
+  ...extendedSystem.searchableObjects,
+].sort((a, b) => a.name.localeCompare(b.name));
+
+let selectedSearchObject: SearchResult | null = null;
+
+const infoDescriptions: Record<string, string> = {
+  Star: "The central star of this planetary system, providing the light and gravity that shape the system.",
+  Planet: "A planet represented by the interactive orbital and rotation model.",
+  "Dwarf planet": "A dwarf planet represented in the outer-system model. Its rendered orbit and size are illustrative.",
+  Moon: "A natural satellite whose position is animated relative to its parent body.",
+  Asteroid: "A named minor Solar System body represented with an illustrative orbit and scale.",
+  "Trans-Neptunian object": "A distant small body represented in the trans-Neptunian population.",
+  Comet: "An icy small body with an animated eccentric orbit, nucleus and simulated tail effects.",
+  Spacecraft: "A human-made spacecraft, lander or rover represented by an animated mission model.",
+  "Small body": "A representative small-body object in the simulation.",
+  "Solar-system region": "A large-scale boundary or region represented in the simulation.",
+};
+
+const infoPosition = new THREE.Vector3();
+const infoSunPosition = new THREE.Vector3();
+
+function addInfoDetail(label: string, value: string): void {
+  const term = document.createElement("dt");
+  term.textContent = label;
+  const description = document.createElement("dd");
+  description.textContent = value;
+  objectInfoDetails.append(term, description);
+}
+
+function showObjectInfo(entry: SearchResult): void {
+  selectedSearchObject = entry;
+  objectInfoCategory.textContent = entry.category.toUpperCase();
+  objectInfoName.textContent = entry.name;
+  objectInfoDescription.textContent = infoDescriptions[entry.category] ?? "A named object in the interactive Solar System model.";
+  objectInfoDetails.replaceChildren();
+
+  const parentName = entry.object.userData.parentName;
+  if (typeof parentName === "string" && parentName) {
+    addInfoDetail("PARENT BODY", parentName);
+  }
+
+  entry.object.getWorldPosition(infoPosition);
+  sunMesh.getWorldPosition(infoSunPosition);
+  const distanceFromSun = infoPosition.distanceTo(infoSunPosition);
+  addInfoDetail("MODEL DISTANCE", distanceFromSun.toFixed(3) + " scene units");
+  addInfoDetail("MODEL POSITION", infoPosition.x.toFixed(2) + ", " + infoPosition.y.toFixed(2) + ", " + infoPosition.z.toFixed(2));
+
+  const missionType = entry.object.userData.missionType;
+  if (typeof missionType === "string" && missionType) {
+    addInfoDetail("MISSION CLASS", missionType);
+  }
+
+  objectInfoPanel.hidden = false;
+  renderSearchResults();
+  setStatus("SELECTED " + entry.name);
+}
+
+function hideObjectInfo(): void {
+  objectInfoPanel.hidden = true;
+  selectedSearchObject = null;
+  renderSearchResults();
+  refreshIdleStatus();
+}
+
+objectInfoClose.addEventListener("click", hideObjectInfo);
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase()
+    .trim();
+}
+
+function renderSearchResults(): void {
+  const query = normalizeSearchText(searchInput.value);
+  searchResults.replaceChildren();
+  searchClearButton.hidden = query.length === 0;
+
+  if (!query) {
+    searchCount.textContent = `${searchableObjects.length} OBJECTS`;
+    searchSummary.textContent = "Search by name across planets, moons, asteroids, comets and spacecraft.";
+    return;
+  }
+
+  const matches = searchableObjects
+    .filter((entry) => normalizeSearchText(`${entry.name} ${entry.category}`).includes(query))
+    .sort((a, b) => {
+      const aStarts = normalizeSearchText(a.name).startsWith(query) ? 0 : 1;
+      const bStarts = normalizeSearchText(b.name).startsWith(query) ? 0 : 1;
+      return aStarts - bStarts || a.name.localeCompare(b.name);
+    });
+
+  searchCount.textContent = `${matches.length} RESULTS`;
+  searchSummary.textContent = matches.length
+    ? `Showing ${Math.min(matches.length, 8)} of ${matches.length} matching objects.`
+    : "No named objects match that search.";
+
+  for (const entry of matches.slice(0, 8)) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "search-result";
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", String(selectedSearchObject?.object === entry.object));
+
+    const name = document.createElement("span");
+    name.className = "search-result-name";
+    name.textContent = entry.name;
+
+    const category = document.createElement("span");
+    category.className = "search-result-category";
+    category.textContent = entry.category;
+
+    option.append(name, category);
+    option.addEventListener("click", () => {
+      showObjectInfo(entry);
+    });
+    searchResults.append(option);
+  }
+
+  if (matches.length > 8) {
+    const more = document.createElement("p");
+    more.className = "search-more";
+    more.textContent = `+${matches.length - 8} more — refine your search`;
+    searchResults.append(more);
+  }
+}
+
+searchInput.addEventListener("input", renderSearchResults);
+searchClearButton.addEventListener("click", () => {
+  searchInput.value = "";
+  renderSearchResults();
+  searchInput.focus();
+});
+searchInput.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    searchInput.value = "";
+    renderSearchResults();
+    searchInput.blur();
+  }
+});
+renderSearchResults();
+
 const populationSummary = document.querySelector<HTMLElement>("#population-summary");
 if (populationSummary) {
   const counts = extendedSystem.counts;
@@ -1011,7 +1183,11 @@ const pickupPosition = new THREE.Vector3();
 const returnStartPosition = new THREE.Vector3();
 const returnTargetPosition = new THREE.Vector3();
 
-function updatePointer(event: PointerEvent): void {
+let pointerPressX = 0;
+let pointerPressY = 0;
+let pointerMovedDuringPress = false;
+
+function updatePointer(event: PointerEvent | MouseEvent): void {
   const bounds = renderer.domElement.getBoundingClientRect();
   pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
   pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
@@ -1057,6 +1233,9 @@ function beginDrag(event: PointerEvent): void {
 
 function onPointerDown(event: PointerEvent): void {
   if (event.button !== 0 || isDragging || isReturning) return;
+  pointerPressX = event.clientX;
+  pointerPressY = event.clientY;
+  pointerMovedDuringPress = false;
   updatePointer(event);
 
   // Planets take priority over the Sun and background stars.
@@ -1155,6 +1334,9 @@ function moveStar(): void {
 }
 
 function onPointerMove(event: PointerEvent): void {
+  if (Math.hypot(event.clientX - pointerPressX, event.clientY - pointerPressY) > 6) {
+    pointerMovedDuringPress = true;
+  }
   updatePointer(event);
 
   if (isDragging) {
@@ -1241,8 +1423,26 @@ function releaseDrag(event?: PointerEvent): void {
   }
 }
 
+function onSceneClick(event: MouseEvent): void {
+  if (pointerMovedDuringPress || isDragging || isReturning) return;
+  updatePointer(event);
+  const hits = raycaster.intersectObjects(searchableObjects.map((entry) => entry.object), true);
+  if (!hits.length) return;
+
+  let hitObject: THREE.Object3D | null = hits[0]!.object;
+  while (hitObject) {
+    const match = searchableObjects.find((entry) => entry.object === hitObject);
+    if (match) {
+      showObjectInfo(match);
+      return;
+    }
+    hitObject = hitObject.parent;
+  }
+}
+
 renderer.domElement.addEventListener("pointerdown", onPointerDown);
 renderer.domElement.addEventListener("pointermove", onPointerMove);
+renderer.domElement.addEventListener("click", onSceneClick);
 window.addEventListener("pointerup", releaseDrag);
 window.addEventListener("pointercancel", releaseDrag);
 

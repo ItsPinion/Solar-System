@@ -8,6 +8,12 @@ export interface PlanetAnchor {
   orbitSpeed: number;
 }
 
+export interface SearchableObject {
+  name: string;
+  category: string;
+  object: THREE.Object3D;
+}
+
 type PopulationLayerName =
   | "dwarfs"
   | "moons"
@@ -94,6 +100,7 @@ interface ProbeRecord {
 
 export interface ExtendedSolarSystem {
   layers: Record<PopulationLayerName, THREE.Group>;
+  searchableObjects: SearchableObject[];
   update(delta: number, elapsedTime: number): void;
   counts: {
     dwarfPlanets: number;
@@ -434,6 +441,7 @@ function addNamedMoon(
   moon.scale.setScalar(MOON_BODY_SCALE);
   moon.position.set(record.distance * MOON_ORBIT_SCALE, 0, 0);
   moon.userData.celestialName = record.name;
+  moon.userData.parentName = record.parent;
   orbit.add(moon);
 
   animators.push({
@@ -583,6 +591,7 @@ export function createExtendedSolarSystem(
     dwarfOrbit.rotation.x = config.ascendingNode;
 
     const mesh = makeRock(config.radius, config.color);
+    mesh.userData.celestialName = config.name;
     mesh.position.set(config.distance, 0, 0);
     if (config.flattening) {
       mesh.scale.set(1.25 * 1.7, config.flattening * 1.7, 0.9 * 1.7);
@@ -774,6 +783,7 @@ export function createExtendedSolarSystem(
     mount.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
 
     const model = createProbeModel(name, 0xc9ad7c);
+    model.userData.parentName = String(host.userData.celestialName ?? "");
     model.scale.setScalar(modelScale);
     mount.add(model);
 
@@ -963,6 +973,7 @@ export function createExtendedSolarSystem(
     layers.transneptunian.add(pivot);
     addOrbit(layers.transneptunian, object.distance, 0.11, randomBetween(-0.22, 0.22));
     const mesh = makeRock(object.radius, object.color);
+    mesh.userData.celestialName = object.name;
     mesh.position.set(object.distance, randomBetween(-0.4, 0.4), 0);
     mesh.scale.setScalar(1.25);
     pivot.add(mesh);
@@ -1169,6 +1180,7 @@ export function createExtendedSolarSystem(
 
   for (const config of probeConfigs) {
     const group = createProbeModel(config.name);
+    group.userData.missionType = "Deep-space / planetary mission";
     group.position.set(config.x, config.y, config.z);
     group.scale.setScalar(config.name.startsWith("VOYAGER") ? 0.75 : 0.62);
     layers.spacecraft.add(group);
@@ -1197,6 +1209,8 @@ export function createExtendedSolarSystem(
       const pivot = new THREE.Group();
       anchor.add(pivot);
       const craft = createProbeModel(name, 0xd4dce7);
+      craft.userData.parentName = "EARTH";
+      craft.userData.missionType = "Earth-orbiting spacecraft";
       craft.scale.setScalar(0.55);
       craft.position.set(distance * 2.0, 0, 0);
       pivot.add(craft);
@@ -1235,6 +1249,8 @@ export function createExtendedSolarSystem(
       rover.scale.setScalar(1.35);
       rover.rotation.z = angle;
       rover.userData.celestialName = name;
+      rover.userData.parentName = "MARS";
+      rover.userData.missionType = "Mars surface rover";
 
       const anchor = new THREE.Group();
       layers.spacecraft.add(anchor);
@@ -1250,6 +1266,36 @@ export function createExtendedSolarSystem(
         spin: 0,
       });
     }
+  }
+
+  // Build the searchable catalogue from named scene objects. Generated particles and
+  // anonymous moonlets are intentionally excluded: they are visual populations, not
+  // individually identified catalogue entries.
+  const searchableObjects: SearchableObject[] = [];
+  const layerCategories: Record<PopulationLayerName, string> = {
+    dwarfs: "Dwarf planet",
+    moons: "Moon",
+    asteroids: "Asteroid",
+    transneptunian: "Trans-Neptunian object",
+    comets: "Comet",
+    medium: "Small body",
+    spacecraft: "Spacecraft",
+    heliosphere: "Solar-system region",
+  };
+  const searchableKeys = new Set<string>();
+
+  for (const layerName of Object.keys(layers) as PopulationLayerName[]) {
+    layers[layerName].traverse((object) => {
+      const name = object.userData.celestialName;
+      if (typeof name !== "string" || !name.trim()) return;
+
+      const category = layerCategories[layerName];
+      const key = `${category}:${name.normalize("NFKC").toLocaleLowerCase()}`;
+      if (searchableKeys.has(key)) return;
+
+      searchableKeys.add(key);
+      searchableObjects.push({ name, category, object });
+    });
   }
 
   // Named detached objects are orbiting with the trans-Neptunian population.
@@ -1411,6 +1457,7 @@ export function createExtendedSolarSystem(
 
   return {
     layers,
+    searchableObjects,
     update,
     counts,
   };
