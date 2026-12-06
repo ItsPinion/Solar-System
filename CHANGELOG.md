@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+## [1.0.0] - 2026-12-07
+
+### Added
+- Interactive Three.js solar-system scene with the Sun, eight major planets, dwarf planets, named moons, minor moonlets, asteroids, comets, spacecraft, and outer-system populations.
+- Searchable celestial-object catalogue and contextual object information panel.
+- Camera focus and orbital tracking for selected objects.
+- Simulation pause/resume, speed selection, time stepping, orbital-path visibility, and comet-trajectory visibility.
+- Independent scene visibility layers and draggable celestial objects.
+- Responsive touch layout, keyboard shortcuts, visible focus states, loading feedback, and WebGL/runtime error messaging.
+- Automated tests for catalogue search and simulation-time utilities.
+- GitHub Actions workflows for continuous integration and tag-based release publishing.
+
+### Notes
+- This is an educational visualization. Distances, orbital speeds, object sizes, and generated populations are illustrative rather than precision ephemerides.

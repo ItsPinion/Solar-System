@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { createCinematicSpace } from "./cinematic";
 import { createExtendedSolarSystem } from "./populations";
+import { adjustSimulationTime, findSearchMatches, formatSimulationTime, normalizeSearchText } from "./core.js";
 import {
   createAtmosphereMaterial,
   createCoronaMaterial,
@@ -1126,14 +1127,6 @@ objectTrackToggle.addEventListener("click", () => {
   setObjectTracking(!isTrackingSelectedObject);
 });
 
-function normalizeSearchText(value: string): string {
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase()
-    .trim();
-}
-
 function renderSearchResults(): void {
   const query = normalizeSearchText(searchInput.value);
   searchResults.replaceChildren();
@@ -1145,13 +1138,7 @@ function renderSearchResults(): void {
     return;
   }
 
-  const matches = searchableObjects
-    .filter((entry) => normalizeSearchText(`${entry.name} ${entry.category}`).includes(query))
-    .sort((a, b) => {
-      const aStarts = normalizeSearchText(a.name).startsWith(query) ? 0 : 1;
-      const bStarts = normalizeSearchText(b.name).startsWith(query) ? 0 : 1;
-      return aStarts - bStarts || a.name.localeCompare(b.name);
-    });
+  const matches = findSearchMatches(searchableObjects, query, Number.MAX_SAFE_INTEGER);
 
   searchCount.textContent = `${matches.length} RESULTS`;
   searchSummary.textContent = matches.length
@@ -1607,14 +1594,6 @@ let simulationPaused = false;
 let simulationSpeedMultiplier = 1;
 let simulationTime = 0;
 
-function formatSimulationTime(seconds: number): string {
-  const safeSeconds = Math.max(0, Math.floor(seconds));
-  const hours = Math.floor(safeSeconds / 3600).toString().padStart(2, "0");
-  const minutes = Math.floor((safeSeconds % 3600) / 60).toString().padStart(2, "0");
-  const remainder = (safeSeconds % 60).toString().padStart(2, "0");
-  return `T+ ${hours}:${minutes}:${remainder}`;
-}
-
 function updateSimulationControls(): void {
   simulationToggle.textContent = simulationPaused ? "Resume" : "Pause";
   simulationToggle.setAttribute("aria-pressed", String(!simulationPaused));
@@ -1630,13 +1609,13 @@ simulationSpeed.addEventListener("change", () => {
   simulationSpeedMultiplier = Number(simulationSpeed.value);
 });
 stepBackButton.addEventListener("click", () => {
-  simulationTime = Math.max(0, simulationTime - 10);
+  simulationTime = adjustSimulationTime(simulationTime, -10);
   applySimulationTime();
   extendedSystem.update(0, simulationTime);
   updateSimulationControls();
 });
 stepForwardButton.addEventListener("click", () => {
-  simulationTime += 10;
+  simulationTime = adjustSimulationTime(simulationTime, 10);
   applySimulationTime();
   extendedSystem.update(0, simulationTime);
   updateSimulationControls();

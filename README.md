@@ -1,98 +1,136 @@
-# Solar System Model
+# Solar System
 
-An interactive, cinematic 3D solar-system model built with Three.js, TypeScript, and Vite.
+An interactive, cinematic 3D solar-system explorer built with **Three.js**, **TypeScript**, and **Vite**.
 
-## Run locally
+[![CI](https://github.com/ItsPinion/Solar-System/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ItsPinion/Solar-System/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ItsPinion/Solar-System)](https://github.com/ItsPinion/Solar-System/releases/latest)
+
+**Live demo:** https://solar-system-itspinions-projects.vercel.app
+
+## Features
+
+### Explore the solar system
+- The Sun, eight major planets, planetary rings, five dwarf planets, 27 named moons, and 180 procedurally generated illustrative moonlets.
+- Asteroid populations, near-Earth objects, Jupiter's Trojan regions, centaurs, Kuiper-belt and scattered-disc objects, detached bodies, and a schematic Oort cloud.
+- Seven comet models with orbital paths, recent-motion traces, and dust/ion tails.
+- Spacecraft, orbiters, landers, rovers, interplanetary dust, solar-wind particles, and a heliosphere boundary.
+
+### Interact with celestial objects
+- Search the catalogue by object name or category; matching is case- and accent-insensitive.
+- Select an object to inspect its description, category, parent body, and model-space details.
+- Smoothly focus the camera on selected objects and optionally track their orbital movement.
+- Drag major planets, the Sun, and background stars. Dragged objects return to their orbital/home positions when released.
+- Toggle eight independent scene layers.
+
+### Control the simulation
+- Pause and resume motion.
+- Select simulation speed from 0.25× to 10×.
+- Step the simulation clock backward or forward by ten seconds.
+- Toggle orbital paths and comet trajectories independently.
+
+### Responsive and accessible controls
+- Touch-friendly controls, pinch-to-zoom, mobile-safe-area spacing, and compact-device rendering settings.
+- Keyboard shortcuts, visible focus indicators, accessible control labels, and reduced-motion support.
+- Startup loading feedback and clear messages for WebGL initialization, runtime, and graphics-context errors.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `/` | Focus the object search field |
+| `Space` | Pause or resume the simulation (when not editing a control) |
+| `R` | Reset the scene |
+| `Escape` | Close the open panel or dismiss search focus |
+
+## Getting started
+
+### Requirements
+
+- Node.js 22 or newer
+- npm
+- A modern browser with WebGL enabled
+
+### Install and run
 
 ```bash
-npm install
+git clone https://github.com/ItsPinion/Solar-System.git
+cd Solar-System
+npm ci
 npm run dev
 ```
 
 Open the local URL printed by Vite.
 
-## Included catalogue
+### Available commands
 
-### Central star and major planets
-- The Sun is rendered as a G2V yellow-dwarf-inspired photosphere with animated plasma, a turbulent corona, evolving prominences, and coronal streamers.
-- Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, and Neptune use distinct procedural surface styles.
-- Ring meshes are provided for Jupiter, Saturn, Uranus, and Neptune.
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the Vite development server |
+| `npm test` | Run the automated Node.js test suite |
+| `npm run test:watch` | Run tests in watch mode |
+| `npm run build` | Type-check and create the production bundle |
+| `npm run preview` | Preview the production build locally |
 
-### Dwarf planets and named moons
-- Ceres, Pluto, Haumea, Makemake, and Eris.
-- 27 named satellites, including Earth's Moon; Phobos and Deimos; Io, Europa, Ganymede, Callisto; Titan, Enceladus, Rhea, Iapetus and Mimas; Titania, Oberon and Ariel; Triton and Nereid; Charon, Nix, Hydra; Hiʻiaka, Namaka, Dysnomia, MK2; Dactyl and Dimorphos.
-- 180 procedurally generated minor moonlets orbiting planetary, dwarf-planet, and asteroid hosts. These are illustrative bodies, not individually catalogued discoveries.
+## Architecture
 
-### Small-body populations
-- 3,200 main-belt asteroid particles with vertical spread, density variation, and schematic resonance gaps.
-- Faceted, lit 3D asteroid instances are mixed into the main belt, near-Earth population, Trojans, and centaurs.
-- Particles receive per-object orbital-plane variation so the populations occupy a shallow 3D volume rather than a perfect flat tube.
-- 220 near-Earth asteroid particles sampled from individual eccentric and inclined orbits; they do not form a second continuous ring.
-- 1,050 Trojan particles around Jupiter's L4/L5 regions.
-- 680 centaur particles.
-- 4,200 Kuiper-belt particles.
-- 1,600 scattered-disc particles and named detached objects such as Sedna.
-- A 3,800-point spherical Oort-cloud representation.
-- Named asteroids include 243 Ida, 65803 Didymos, Bennu, Ryugu, and Apophis.
+```text
+.
+├── .github/
+│   └── workflows/
+│       ├── ci.yml          # Pull request and main-branch verification
+│       └── release.yml     # Verify and publish v* GitHub releases
+├── src/
+│   ├── main.ts             # Scene setup, interaction, and simulation loop
+│   ├── populations.ts      # Moons, asteroids, comets, spacecraft, and layers
+│   ├── surfaces.ts         # Procedural surface and atmospheric materials
+│   ├── cinematic.ts        # Space environment and rendering effects
+│   ├── core.js             # Pure catalogue and simulation-time utilities
+│   └── core.d.ts           # TypeScript declarations for core utilities
+├── tests/
+│   └── core.test.mjs       # Automated utility tests
+├── index.html
+├── package.json
+└── package-lock.json
+```
 
-### Comets: orbital paths, recent trajectories, and tails
-- Seven moving comet nuclei: Halley, Encke, Hale–Bopp, 67P, Borrelly, Wild 2, and Leonard.
-- A faint reference curve shows each comet's complete eccentric, inclined orbit.
-- A brighter recent-position trace records the path the nucleus has actually travelled.
-- The ion tail extends away from the Sun.
-- The dust tail is curved by the comet's orbital velocity; both material tails grow brighter and longer near perihelion.
+The scene is rendered with Three.js. `main.ts` coordinates camera controls, selection, simulation time, and the render loop. `populations.ts` owns extended object groups and their animation. Small deterministic helpers live in `core.js` so they can be tested directly with Node's built-in test runner.
 
-### Interplanetary environment
-- Interplanetary dust and meteoroid particles.
-- Continuously streaming solar-wind parcels and a wireframe heliopause/heliosphere boundary.
+## Testing and continuous integration
 
-### Human-made objects
-- Voyager 1, Voyager 2, New Horizons, Parker Solar Probe, Juno, Cassini.
-- Hubble Space Telescope and the International Space Station.
-- Viking 1, Viking 2, InSight, Huygens, and Philae landers.
-- Perseverance and Curiosity Mars rovers.
+Tests use Node.js's built-in `node:test` runner; no separate test framework is required. The suite covers:
 
-## Scene layers
+- Search normalization, including case and diacritics.
+- Name/category matching, ranking, result limits, and invalid limits.
+- Simulation-time formatting and boundary handling.
+- Forward/backward time adjustments and invalid input handling.
 
-Use the **Layers** control to show or hide eight independent groups:
-1. Dwarf planets
-2. Moons and moonlets
-3. Asteroid populations (irregular main belt, scattered near-Earth objects, Trojans, centaurs)
-4. Kuiper belt, scattered disc, detached objects, and Oort cloud
-5. Comets (orbital tracks, recent motion traces, ion and dust tails)
-6. Meteoroids, dust, and solar wind
-7. Spacecraft, orbiters, landers, and rovers
-8. Heliosphere and heliopause
+GitHub Actions runs `npm ci`, `npm test`, and `npm run build` on pull requests targeting `main`, pushes to `main`, and manual workflow dispatches. The release workflow repeats the checks for a `v*` tag before publishing a GitHub Release.
 
-## Scale, depth, and lighting
+## Deployment
 
-- The scene uses an intentionally expanded educational scale: orbital coordinates are multiplied by 1.65, major planet bodies by an additional 2.4, dwarf planets by 1.7, and named moons by 1.75 with wider local moon orbits.
-- Faceted asteroid instances are kept much smaller than planets, while remaining distinct from the lightweight particle field.
-- The default camera starts at a three-quarter, side-on perspective and closer overview distance.
-- The 4,200 background stars occupy a distant 720–1,050 scene-unit shell, beyond the compressed Oort-cloud representation. Their small point and glow sizes use fixed screen-space footprints so they remain readable at overview zoom, with a tuned pick radius to preserve individual dragging.
-- Major planetary and dwarf-planet orbits use distinct inclinations and ascending-node directions.
-- Asteroid populations mix lightweight particles with shaded, faceted instanced meshes.
-- A restrained cool fill light and shader rim/specular response make planetary and asteroid surfaces read as 3D forms.
-- Orbit guides are deliberately dimmer than the celestial bodies.
+The repository is connected to Vercel. Git integration provides preview deployments for branches and production deployments from `main`. GitHub Actions verifies tests and builds independently; it does not need Vercel credentials.
 
-## Camera and interaction
+## Release
 
-- **Mouse wheel:** Zoom from 8 to 1,120 scene units.
-- **Drag empty space:** Orbit the camera.
-- **Drag a major planet:** Temporarily move it; it returns to its tracked orbital position on release.
-- **Drag a background star:** Temporarily move it; it returns to its original position on release.
-- **Drag the Sun:** Move the complete system; it returns to its previous position on release.
-- Press **R** or click **Reset system** to return the Sun to the origin.
+The current release is **v1.0.0**. Release history and generated release notes are available on the [GitHub Releases page](https://github.com/ItsPinion/Solar-System/releases).
 
-The cursor is hidden while dragging an object.
-
-## Implementation notes
-
-This is an educational, cinematic visualization—not a scale-accurate ephemeris or a complete live catalogue. Orbital radii, speeds, object sizes, population distributions, and moonlet counts are illustrative. Generated small-body particles represent populations rather than individual known objects. The Oort cloud and heliosphere are compressed into a navigable scene scale.
-
-## Production build
+To publish a future release, update `CHANGELOG.md`, commit the changes, and push an annotated version tag after the main-branch checks pass:
 
 ```bash
-npm run build
-npm run preview
+git tag -a v1.1.0 -m "Solar System v1.1.0"
+git push origin v1.1.0
 ```
+
+The tag-triggered workflow verifies the tagged source and creates the GitHub Release with generated notes.
+
+## Scope and scientific limitations
+
+This project is an educational, cinematic visualization—not a precision ephemeris, orbital mechanics solver, or live astronomical catalogue. Orbital radii, speeds, object sizes, population distributions, and moonlet counts are illustrative. Generated particles represent populations rather than individually catalogued discoveries. The Oort cloud and heliosphere are compressed into a navigable scene scale. Model distances and coordinates are scene units, not real astronomical units.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and pull-request guidance.
+
+## License
+
+No open-source license is currently specified. All rights remain with the respective copyright holder unless a license is added to this repository.
