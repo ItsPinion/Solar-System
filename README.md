@@ -121,7 +121,7 @@ git tag -a v1.1.0 -m "Solar System v1.1.0"
 git push origin v1.1.0
 ```
 
-The tag-triggered workflow verifies the tagged source and creates the GitHub Release with generated notes.
+The tag-triggered workflow verifies the tagged source, packages the production `dist/` output as a downloadable `.tar.gz` asset, and creates the GitHub Release with generated notes.
 
 ## Scope and scientific limitations
 
