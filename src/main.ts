@@ -32,6 +32,13 @@ const objectInfoDescription = document.querySelector<HTMLParagraphElement>("#obj
 const objectInfoDetails = document.querySelector<HTMLDListElement>("#object-info-details")!;
 const objectInfoClose = document.querySelector<HTMLButtonElement>("#object-info-close")!;
 const objectTrackToggle = document.querySelector<HTMLButtonElement>("#object-track-toggle")!;
+const simulationToggle = document.querySelector<HTMLButtonElement>("#simulation-toggle")!;
+const simulationSpeed = document.querySelector<HTMLSelectElement>("#simulation-speed")!;
+const simulationTimeLabel = document.querySelector<HTMLSpanElement>("#simulation-time")!;
+const stepBackButton = document.querySelector<HTMLButtonElement>("#time-step-back")!;
+const stepForwardButton = document.querySelector<HTMLButtonElement>("#time-step-forward")!;
+const orbitPathsToggle = document.querySelector<HTMLInputElement>("#orbit-paths-toggle")!;
+const trajectoriesToggle = document.querySelector<HTMLInputElement>("#trajectories-toggle")!;
 
 if (!appRoot || !canvas || !statusLabel || !statusDot || !centerHint || !resetButton || !layersToggle || !layersPanel) {
   throw new Error("The scene could not be initialized: required UI elements are missing.");
@@ -884,6 +891,7 @@ for (const config of planetConfigs) {
   orbitPath.rotation.order = "YXZ";
   orbitPath.rotation.z = config.inclination;
   orbitPath.rotation.x = config.ascendingNode;
+  orbitPath.userData.isOrbitPath = true;
   solarSystem.add(orbitPath);
 
   const planetMaterial = createPlanetSurfaceMaterial({
@@ -1251,6 +1259,7 @@ function setStatus(label: string): void {
 }
 
 function refreshIdleStatus(): void {
+  if (simulationPaused) { setStatus("SIMULATION PAUSED"); return; }
   if (isTrackingSelectedObject && selectedSearchObject) {
     setStatus("TRACKING " + selectedSearchObject.name);
     return;
@@ -1547,12 +1556,79 @@ window.addEventListener("keydown", (event: KeyboardEvent) => {
 // -----------------------------------------------------------------------------
 
 const clock = new THREE.Clock();
+let simulationPaused = false;
+let simulationSpeedMultiplier = 1;
+let simulationTime = 0;
+
+function formatSimulationTime(seconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(safeSeconds / 3600).toString().padStart(2, "0");
+  const minutes = Math.floor((safeSeconds % 3600) / 60).toString().padStart(2, "0");
+  const remainder = (safeSeconds % 60).toString().padStart(2, "0");
+  return `T+ ${hours}:${minutes}:${remainder}`;
+}
+
+function updateSimulationControls(): void {
+  simulationToggle.textContent = simulationPaused ? "Resume" : "Pause";
+  simulationToggle.setAttribute("aria-pressed", String(!simulationPaused));
+  simulationTimeLabel.textContent = formatSimulationTime(simulationTime);
+  setStatus(simulationPaused ? "SIMULATION PAUSED" : "SIMULATION RUNNING");
+}
+
+simulationToggle.addEventListener("click", () => {
+  simulationPaused = !simulationPaused;
+  updateSimulationControls();
+});
+simulationSpeed.addEventListener("change", () => {
+  simulationSpeedMultiplier = Number(simulationSpeed.value);
+});
+stepBackButton.addEventListener("click", () => {
+  simulationTime = Math.max(0, simulationTime - 10);
+  applySimulationTime();
+  extendedSystem.update(0, simulationTime);
+  updateSimulationControls();
+});
+stepForwardButton.addEventListener("click", () => {
+  simulationTime += 10;
+  applySimulationTime();
+  extendedSystem.update(0, simulationTime);
+  updateSimulationControls();
+});
+orbitPathsToggle.addEventListener("change", () => {
+  extendedSystem.setOrbitPathsVisible(orbitPathsToggle.checked);
+  for (const planet of orbitingPlanets) planet.orbitPath.visible = orbitPathsToggle.checked;
+});
+
+function applySimulationTime(): void {
+  sunMesh.rotation.y = simulationTime * 0.22;
+  updateDynamicSurface(sunSurfaceMaterial, simulationTime);
+  updateDynamicSurface(coronaMaterial, simulationTime);
+  updateSolarProminences(simulationTime);
+  updateSolarRays(simulationTime);
+  for (const material of prominenceMaterials) updateDynamicSurface(material, simulationTime);
+  for (const material of planetSurfaceMaterials) updateDynamicSurface(material, simulationTime);
+  for (const material of planetAtmosphereMaterials) updateDynamicSurface(material, simulationTime);
+  for (const planet of orbitingPlanets) {
+    planet.orbitPhase = planetConfigs.find((config) => config.name === planet.name)!.phase
+      + planet.orbitSpeed * simulationTime;
+    if (!planet.isReturning && draggingPlanet !== planet) {
+      planet.pivot.rotation.y = planet.orbitPhase;
+      planet.mesh.position.set(planet.orbitRadius, 0, 0);
+    }
+  }
+}
+trajectoriesToggle.addEventListener("change", () => {
+  extendedSystem.setTrajectoriesVisible(trajectoriesToggle.checked);
+});
 
 function animate(): void {
-  const delta = Math.min(clock.getDelta(), 0.04);
-  const elapsedTime = clock.elapsedTime;
+  const realDelta = Math.min(clock.getDelta(), 0.04);
+  const delta = simulationPaused ? 0 : realDelta * simulationSpeedMultiplier;
+  simulationTime += delta;
+  if (delta > 0) simulationTimeLabel.textContent = formatSimulationTime(simulationTime);
+  const elapsedTime = simulationTime;
 
-  // Animate the Sun's plasma, corona, and each planet's procedural atmosphere/surface.
+  // Render procedural surfaces continuously; elapsed simulation time controls all motion.
   sunMesh.rotation.y += delta * 0.22;
   updateDynamicSurface(sunSurfaceMaterial, elapsedTime);
   updateDynamicSurface(coronaMaterial, elapsedTime);

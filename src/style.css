@@ -811,3 +811,48 @@ body { background: #0b1120; }
   .object-info-panel { max-height: 32dvh; }
   .layers-panel { max-height: 52dvh; }
 }
+
+/* Simulation controls ------------------------------------------------------- */
+.simulation-panel {
+  position: fixed;
+  z-index: 3;
+  top: 88px;
+  left: 34px;
+  width: 330px;
+  padding: 14px;
+  border: 1px solid rgba(132, 165, 204, 0.22);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(17, 31, 51, 0.94), rgba(7, 15, 29, 0.94));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(18px);
+}
+.simulation-heading, .simulation-controls, .simulation-visibility {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.simulation-heading { margin-bottom: 10px; }
+#simulation-time { color: #b9d4f2; font: 10px "DM Mono", monospace; letter-spacing: .08em; }
+.simulation-controls button, .speed-control select {
+  min-height: 36px; padding: 0 10px; border: 1px solid rgba(137,170,211,.25);
+  border-radius: 7px; background: rgba(18,34,55,.9); color: #d4e5f8;
+  font: 600 10px "Manrope", sans-serif;
+}
+#simulation-toggle { min-width: 76px; border-color: rgba(113,180,246,.55); background: rgba(54,112,168,.3); }
+.speed-control { display: flex; align-items: center; gap: 6px; color: #91a9c5; font-size: 10px; }
+.speed-control select { min-height: 36px; cursor: pointer; }
+.simulation-visibility { justify-content: flex-start; gap: 16px; margin-top: 11px; padding-top: 10px; border-top: 1px solid rgba(132,165,204,.12); }
+.simulation-visibility label { display: flex; align-items: center; gap: 6px; color: #9db2cb; font-size: 10px; cursor: pointer; }
+.simulation-visibility input { accent-color: #65aef2; }
+@media (max-width: 600px) {
+  .simulation-panel {
+    top: calc(62px + env(safe-area-inset-top, 0px));
+    right: 12px; left: 12px; width: auto; padding: 9px 10px; border-radius: 10px;
+  }
+  .simulation-heading { margin-bottom: 7px; }
+  #simulation-time { font-size: 9px; }
+  .simulation-controls { gap: 6px; }
+  .simulation-controls button, .speed-control select { min-height: 40px; padding: 0 9px; font-size: 11px; }
+  #simulation-toggle { min-width: 70px; }
+  .speed-control { gap: 4px; font-size: 9px; }
+  .simulation-visibility { margin-top: 7px; padding-top: 7px; }
+  .simulation-visibility label { min-height: 26px; font-size: 10px; }
+}

@@ -102,6 +102,8 @@ export interface ExtendedSolarSystem {
   layers: Record<PopulationLayerName, THREE.Group>;
   searchableObjects: SearchableObject[];
   update(delta: number, elapsedTime: number): void;
+  setOrbitPathsVisible(visible: boolean): void;
+  setTrajectoriesVisible(visible: boolean): void;
   counts: {
     dwarfPlanets: number;
     namedMoons: number;
@@ -156,6 +158,7 @@ function addOrbit(parent: THREE.Object3D, radius: number, opacity = 0.12, inclin
     depthWrite: false,
   }));
   line.rotation.x = inclination;
+  line.userData.isOrbitPath = true;
   parent.add(line);
   return line;
 }
@@ -563,10 +566,12 @@ export function createExtendedSolarSystem(
   const planetByName = new Map(planets.map((planet) => [planet.name, planet]));
   const dwarfByName = new Map<string, DwarfBody>();
   const dwarfAnimators: OrbitAnimator[] = [];
+  const dwarfInitialPhases = new Map<THREE.Group, number>();
   const moonAnimators: MoonAnimator[] = [];
+  const moonInitialPhases = new Map<THREE.Group, number>();
   const cometAnimators: CometRecord[] = [];
   const probeAnimators: ProbeRecord[] = [];
-  const rotatingClouds: Array<{ group: THREE.Group; speed: number }> = [];
+  const rotatingClouds: Array<{ group: THREE.Group; speed: number; phase: number }> = [];
 
   // --- Dwarf planets ---------------------------------------------------------
 
@@ -631,6 +636,7 @@ export function createExtendedSolarSystem(
       phase: config.phase,
     };
     dwarfByName.set(config.name, body);
+    dwarfInitialPhases.set(pivot, config.phase);
     dwarfAnimators.push({
       pivot,
       mesh,
@@ -711,6 +717,7 @@ export function createExtendedSolarSystem(
     label.scale.set(0.7, 0.12, 1);
     pivot.add(label);
 
+    dwarfInitialPhases.set(pivot, config.phase);
     dwarfAnimators.push({ pivot, mesh, speed: config.speed, spin: randomBetween(0.2, 0.75) });
   }
 
@@ -755,7 +762,10 @@ export function createExtendedSolarSystem(
   for (const moon of namedMoons) {
     const parent = moonParents.get(moon.parent);
     if (parent) {
-      moonMeshes.set(moon.name, addNamedMoon(parent, layers.moons, moon, moonAnimators, true));
+      const moonMesh = addNamedMoon(parent, layers.moons, moon, moonAnimators, true);
+      const moonAnimator = moonAnimators[moonAnimators.length - 1]!;
+      moonInitialPhases.set(moonAnimator.orbit, moonAnimator.orbit.rotation.y);
+      moonMeshes.set(moon.name, moonMesh);
     }
   }
 
@@ -851,6 +861,7 @@ export function createExtendedSolarSystem(
         speed: randomBetween(0.22, 1.35) * (Math.random() < 0.5 ? -1 : 1),
         spin: randomBetween(-0.5, 0.5),
       });
+      moonInitialPhases.set(orbit, orbit.rotation.y);
       generatedMoonlets += 1;
     }
   }
@@ -889,7 +900,7 @@ export function createExtendedSolarSystem(
     0.043,
     rockyPalette,
   );
-  rotatingClouds.push({ group: mainBelt, speed: 0.012 });
+  rotatingClouds.push({ group: mainBelt, speed: 0.012, phase: mainBelt.rotation.y });
 
   // Near-Earth asteroids are a sparse 3D cloud sampled from many eccentric,
   // inclined paths—not a second continuous circular belt.
@@ -908,7 +919,7 @@ export function createExtendedSolarSystem(
       orbitalZ * Math.cos(inclination),
     );
   }, 0.020, 0.038, [0xc2a58b, 0x8c8178, 0xaaa39a]);
-  rotatingClouds.push({ group: nearEarth, speed: 0.018 });
+  rotatingClouds.push({ group: nearEarth, speed: 0.018, phase: nearEarth.rotation.y });
 
   const trojans = new THREE.Group();
   layers.asteroids.add(trojans);
@@ -933,7 +944,7 @@ export function createExtendedSolarSystem(
     const y = randomBetween(-0.42, 0.42) + radius * Math.sin(randomBetween(-0.13, 0.13)) * Math.sin(angle);
     return new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
   }, 0.020, 0.038, [0x968879, 0x74675c, 0xb2a18b]);
-  rotatingClouds.push({ group: trojans, speed: 0.21 });
+  rotatingClouds.push({ group: trojans, speed: 0.21, phase: trojans.rotation.y });
 
   const centaurs = new THREE.Group();
   layers.asteroids.add(centaurs);
@@ -946,19 +957,19 @@ export function createExtendedSolarSystem(
     0.043,
     [0x8e8d91, 0x8e7c6c, 0x6d7589],
   );
-  rotatingClouds.push({ group: centaurs, speed: 0.055 });
+  rotatingClouds.push({ group: centaurs, speed: 0.055, phase: centaurs.rotation.y });
 
   // --- Trans-Neptunian regions and named objects ----------------------------
 
   const kuiperBelt = new THREE.Group();
   layers.transneptunian.add(kuiperBelt);
   addBeltPoints(kuiperBelt, 4200, 15.2, 19.4, 1.25, [0xa9a6a2, 0x887d80, 0x798a9b, 0x9a8173], 1.3, 0.36, 0.025, undefined, undefined, 0.10);
-  rotatingClouds.push({ group: kuiperBelt, speed: 0.012 });
+  rotatingClouds.push({ group: kuiperBelt, speed: 0.012, phase: kuiperBelt.rotation.y });
 
   const scatteredDisc = new THREE.Group();
   layers.transneptunian.add(scatteredDisc);
   addBeltPoints(scatteredDisc, 1600, 19.1, 30.0, 4.2, [0x998c89, 0x7d8595, 0x9d9ca1], 1.2, 0.30, 0.22, undefined, undefined, 0.28);
-  rotatingClouds.push({ group: scatteredDisc, speed: 0.006 });
+  rotatingClouds.push({ group: scatteredDisc, speed: 0.006, phase: scatteredDisc.rotation.y });
 
   const detachedObjects: Array<{ name: string; distance: number; radius: number; color: number; speed: number; phase: number }> = [
     { name: "SEDNA", distance: 34.0, radius: 0.045, color: 0x9c6e5f, speed: 0.0035, phase: 1.8 },
@@ -981,6 +992,7 @@ export function createExtendedSolarSystem(
     label.position.set(object.distance, object.radius * 1.25 + 0.1, 0);
     label.scale.set(0.62, 0.11, 1);
     pivot.add(label);
+    dwarfInitialPhases.set(pivot, object.phase);
     dwarfAnimators.push({
       pivot,
       mesh,
@@ -1001,7 +1013,7 @@ export function createExtendedSolarSystem(
     1.1,
     0.20,
   );
-  rotatingClouds.push({ group: oortCloud, speed: 0.0008 });
+  rotatingClouds.push({ group: oortCloud, speed: 0.0008, phase: oortCloud.rotation.y });
 
   // --- Comets with moving heads and anti-solar dust/ion tails ----------------
 
@@ -1110,7 +1122,7 @@ export function createExtendedSolarSystem(
     0.95,
     0.22,
   );
-  rotatingClouds.push({ group: dustGroup, speed: 0.0035 });
+  rotatingClouds.push({ group: dustGroup, speed: 0.0035, phase: dustGroup.rotation.y });
 
   const windCount = 460;
   const windPositions = new Float32Array(windCount * 3);
@@ -1315,11 +1327,25 @@ export function createExtendedSolarSystem(
   const cometVelocityDirection = new THREE.Vector3();
   const cometIonPoint = new THREE.Vector3();
   const cometDustPoint = new THREE.Vector3();
+  let trajectoriesVisible = true;
+
+  function setOrbitPathsVisible(visible: boolean): void {
+    for (const layerName of ["dwarfs", "asteroids", "transneptunian", "comets"] as const) {
+      layers[layerName].traverse((object) => {
+        if (object instanceof THREE.LineLoop && object.userData.isOrbitPath) object.visible = visible;
+      });
+    }
+  }
+
+  function setTrajectoriesVisible(visible: boolean): void {
+    trajectoriesVisible = visible;
+    for (const comet of cometAnimators) comet.motionTrail.visible = visible;
+  }
 
   function update(delta: number, elapsedTime: number): void {
     for (const body of dwarfAnimators) {
-      body.pivot.rotation.y += body.speed * delta;
-      body.mesh.rotation.y += body.spin * delta;
+      body.pivot.rotation.y = (dwarfInitialPhases.get(body.pivot) ?? 0) + body.speed * elapsedTime;
+      body.mesh.rotation.y = body.spin * elapsedTime;
     }
 
     // Moon and near-planet spacecraft layers are independent visibility groups.
@@ -1329,12 +1355,13 @@ export function createExtendedSolarSystem(
       const parentWorldPosition = moon.parent.getWorldPosition(new THREE.Vector3());
       solarSystem.worldToLocal(parentWorldPosition);
       moon.anchor.position.copy(parentWorldPosition);
-      moon.orbit.rotation.y += moon.speed * delta;
-      moon.mesh.rotation.y += moon.spin * delta;
+      const initialPhase = moonInitialPhases.get(moon.orbit) ?? 0;
+      moon.orbit.rotation.y = initialPhase + moon.speed * elapsedTime;
+      moon.mesh.rotation.y = moon.spin * elapsedTime;
     }
 
     for (const cloud of rotatingClouds) {
-      cloud.group.rotation.y += cloud.speed * delta;
+      cloud.group.rotation.y = cloud.phase + cloud.speed * elapsedTime;
     }
 
     // Kepler's equation gives each comet a distinct eccentric ellipse.
@@ -1395,6 +1422,7 @@ export function createExtendedSolarSystem(
       }
       historyAttribute.needsUpdate = true;
       comet.motionTrail.geometry.setDrawRange(0, comet.history.length);
+      comet.motionTrail.visible = trajectoriesVisible;
       (comet.motionTrail.material as THREE.LineBasicMaterial).opacity =
         0.12 + 0.48 * (comet.history.length / COMET_HISTORY_POINTS);
 
@@ -1451,7 +1479,7 @@ export function createExtendedSolarSystem(
     for (const probe of probeAnimators) {
       const drift = Math.sin(elapsedTime * probe.speed + probe.phase);
       probe.group.position.copy(probe.base).addScaledVector(probe.travel, drift);
-      probe.group.rotation.y += delta * 0.16;
+      probe.group.rotation.y = probe.speed * elapsedTime * 0.16;
     }
   }
 
@@ -1459,6 +1487,8 @@ export function createExtendedSolarSystem(
     layers,
     searchableObjects,
     update,
+    setOrbitPathsVisible,
+    setTrajectoriesVisible,
     counts,
   };
 }

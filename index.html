@@ -27,6 +27,30 @@
         </div>
       </header>
 
+
+
+      <section class="simulation-panel" aria-label="Simulation controls">
+        <div class="simulation-heading">
+          <span class="panel-kicker">SIMULATION TIME</span>
+          <span id="simulation-time" aria-live="polite">T+ 00:00:00</span>
+        </div>
+        <div class="simulation-controls">
+          <button id="time-step-back" type="button" title="Step backward 10 simulation seconds" aria-label="Step backward">−10s</button>
+          <button id="simulation-toggle" type="button" aria-pressed="true">Pause</button>
+          <button id="time-step-forward" type="button" title="Step forward 10 simulation seconds" aria-label="Step forward">+10s</button>
+          <label class="speed-control">Speed
+            <select id="simulation-speed" aria-label="Simulation speed">
+              <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option>
+              <option value="2">2×</option><option value="5">5×</option><option value="10">10×</option>
+            </select>
+          </label>
+        </div>
+        <div class="simulation-visibility">
+          <label><input id="orbit-paths-toggle" type="checkbox" checked /> Orbital paths</label>
+          <label><input id="trajectories-toggle" type="checkbox" checked /> Trajectories</label>
+        </div>
+      </section>
+
       <section id="search-panel" class="search-panel" aria-label="Celestial object search">
         <div class="search-heading">
           <span>OBJECT CATALOGUE</span>
