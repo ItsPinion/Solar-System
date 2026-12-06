@@ -1116,10 +1116,12 @@ function focusCameraOnObject(entry: SearchResult): void {
   solarSystem.updateMatrixWorld(true);
   entry.object.updateWorldMatrix(true, true);
 
+  // Use the object's world-space origin for both initial focus and continuous
+  // tracking. Using a bounding-box center here but the world position in the
+  // animation loop causes the target to drift off-center on the next frame.
   const target = entry.object.getWorldPosition(new THREE.Vector3());
   const bounds = new THREE.Box3().setFromObject(entry.object);
   const sphere = bounds.getBoundingSphere(new THREE.Sphere());
-  if (!bounds.isEmpty()) target.copy(sphere.center);
   const objectRadius = Number.isFinite(sphere.radius) ? sphere.radius : 0;
   const focusDistance = THREE.MathUtils.clamp(objectRadius * 4.5, 1.25, 36);
 
