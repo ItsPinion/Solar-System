@@ -21,6 +21,9 @@ const statusDot = document.querySelector<HTMLSpanElement>("#status-dot");
 const centerHint = document.querySelector<HTMLDivElement>("#center-hint");
 const resetButton = document.querySelector<HTMLButtonElement>("#reset-button");
 const layersToggle = document.querySelector<HTMLButtonElement>("#layers-toggle");
+const catalogueToggle = document.querySelector<HTMLButtonElement>("#catalogue-toggle");
+const workspace = document.querySelector<HTMLElement>(".workspace");
+const searchPanel = document.querySelector<HTMLElement>("#search-panel")!;
 const layersPanel = document.querySelector<HTMLElement>("#layers-panel");
 const helpToggle = document.querySelector<HTMLButtonElement>("#help-toggle");
 const instructionPanel = document.querySelector<HTMLElement>("#instruction-panel");
@@ -44,7 +47,7 @@ const stepForwardButton = document.querySelector<HTMLButtonElement>("#time-step-
 const orbitPathsToggle = document.querySelector<HTMLInputElement>("#orbit-paths-toggle")!;
 const trajectoriesToggle = document.querySelector<HTMLInputElement>("#trajectories-toggle")!;
 
-if (!appRoot || !canvas || !statusLabel || !statusDot || !centerHint || !resetButton || !layersToggle || !layersPanel) {
+if (!appRoot || !canvas || !statusLabel || !statusDot || !centerHint || !resetButton || !layersToggle || !catalogueToggle || !workspace || !layersPanel) {
   throw new Error("The scene could not be initialized: required UI elements are missing.");
 }
 
@@ -1247,6 +1250,13 @@ function showObjectInfo(entry: SearchResult): void {
   }
 
   objectInfoPanel.hidden = false;
+  workspace!.classList.remove("is-closed", "mode-layers", "is-explore");
+  workspace!.classList.add("mode-object");
+  catalogueToggle!.classList.remove("is-active");
+  catalogueToggle!.setAttribute("aria-expanded", "false");
+  layersPanel!.classList.remove("is-open");
+  layersToggle!.classList.remove("is-active");
+  layersToggle!.setAttribute("aria-expanded", "false");
   updateSelectedObjectTelemetry(true);
   renderSearchResults();
   setStatus("SELECTED " + entry.name);
@@ -1255,6 +1265,13 @@ function showObjectInfo(entry: SearchResult): void {
 function hideObjectInfo(): void {
   setObjectTracking(false);
   objectInfoPanel.hidden = true;
+  workspace!.classList.remove("mode-object");
+  workspace!.classList.add("is-explore");
+  catalogueToggle!.classList.add("is-active");
+  catalogueToggle!.setAttribute("aria-expanded", "true");
+  layersToggle!.classList.remove("is-active");
+  layersToggle!.setAttribute("aria-expanded", "false");
+  layersPanel!.classList.remove("is-open");
   selectedSearchObject = null;
   renderSearchResults();
   refreshIdleStatus();
@@ -1267,6 +1284,7 @@ objectTrackToggle.addEventListener("click", () => {
 
 function renderSearchResults(): void {
   const query = normalizeSearchText(searchInput.value);
+  searchPanel.classList.toggle("has-query", query.length > 0);
   searchResults.replaceChildren();
   searchClearButton.hidden = query.length === 0;
 
@@ -1314,6 +1332,13 @@ function renderSearchResults(): void {
 }
 
 searchInput.addEventListener("input", renderSearchResults);
+document.querySelectorAll<HTMLButtonElement>("[data-search-preset]").forEach((button) => {
+  button.addEventListener("click", () => {
+    searchInput.value = button.dataset.searchPreset ?? "";
+    renderSearchResults();
+    searchInput.focus();
+  });
+});
 searchClearButton.addEventListener("click", () => {
   searchInput.value = "";
   renderSearchResults();
@@ -1333,31 +1358,51 @@ if (populationSummary) {
   populationSummary.textContent = "Loading extended object catalogue…";
 }
 
-layersToggle.addEventListener("click", () => {
-  const isOpen = layersPanel.classList.toggle("is-open");
-  layersToggle.setAttribute("aria-expanded", String(isOpen));
-  if (isOpen) {
-    objectInfoPanel.hidden = true;
-    if (instructionPanel && helpToggle) {
-      instructionPanel.hidden = true;
-      helpToggle.setAttribute("aria-expanded", "false");
-    }
+function setWorkspaceMode(mode: "explore" | "layers" | "guide" | "closed"): void {
+  const isExplore = mode === "explore";
+  const isLayers = mode === "layers";
+  const isGuide = mode === "guide";
+
+  objectInfoPanel.hidden = true;
+  if (selectedSearchObject) {
+    setObjectTracking(false);
+    selectedSearchObject = null;
+    renderSearchResults();
   }
+  workspace!.classList.toggle("is-closed", mode === "closed" || isGuide);
+  workspace!.classList.toggle("is-explore", isExplore);
+  workspace!.classList.toggle("mode-layers", isLayers);
+  workspace!.classList.remove("mode-object");
+  layersPanel!.classList.toggle("is-open", isLayers);
+  layersToggle!.setAttribute("aria-expanded", String(isLayers));
+  catalogueToggle!.classList.toggle("is-active", isExplore);
+  catalogueToggle!.setAttribute("aria-expanded", String(isExplore));
+  layersToggle!.classList.toggle("is-active", isLayers);
+  if (instructionPanel) instructionPanel.hidden = !isGuide;
+  helpToggle?.setAttribute("aria-expanded", String(isGuide));
+}
+
+catalogueToggle.addEventListener("click", () => {
+  const isOpen = workspace!.classList.contains("is-explore");
+  if (isOpen) {
+    setWorkspaceMode("closed");
+  } else {
+    setWorkspaceMode("explore");
+    searchInput.focus();
+  }
+});
+
+layersToggle.addEventListener("click", () => {
+  const isOpen = workspace!.classList.contains("mode-layers");
+  setWorkspaceMode(isOpen ? "explore" : "layers");
 });
 
 helpToggle?.addEventListener("click", () => {
-  if (!instructionPanel) return;
-  const isOpen = instructionPanel.hidden;
-  instructionPanel.hidden = !isOpen;
-  helpToggle.setAttribute("aria-expanded", String(isOpen));
-  if (isOpen) objectInfoPanel.hidden = true;
-  if (isOpen && layersPanel.classList.contains("is-open")) {
-    layersPanel.classList.remove("is-open");
-    layersToggle.setAttribute("aria-expanded", "false");
-  }
+  const isOpen = instructionPanel ? !instructionPanel.hidden : false;
+  setWorkspaceMode(isOpen ? "explore" : "guide");
 });
 
-layersPanel.querySelectorAll<HTMLInputElement>("[data-layer]").forEach((control) => {
+layersPanel!.querySelectorAll<HTMLInputElement>("[data-layer]").forEach((control) => {
   const layerName = control.dataset.layer as keyof ExtendedSolarSystem["layers"] | undefined;
   if (!layerName) return;
   control.addEventListener("change", () => {
@@ -1376,7 +1421,7 @@ void import("./populations").then(({ createExtendedSolarSystem }) => {
       populationSummary.textContent =
         `${counts.dwarfPlanets} dwarf planets · ${counts.namedMoons} named moons + ${counts.generatedMoonlets} generated moonlets · ${counts.namedAsteroids} named asteroids · ${counts.smallBodies.toLocaleString()} generated small-body particles · ${counts.comets} comets · ${counts.spacecraft} spacecraft`;
     }
-    for (const control of layersPanel.querySelectorAll<HTMLInputElement>("[data-layer]")) {
+    for (const control of layersPanel!.querySelectorAll<HTMLInputElement>("[data-layer]")) {
       const layerName = control.dataset.layer as keyof ExtendedSolarSystem["layers"] | undefined;
       if (layerName) extendedSystem.layers[layerName].visible = control.checked;
     }
@@ -1746,17 +1791,19 @@ window.addEventListener("keydown", (event: KeyboardEvent) => {
     && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
   if (event.key === "Escape") {
-    if (layersPanel.classList.contains("is-open")) {
-      layersPanel.classList.remove("is-open");
-      layersToggle.setAttribute("aria-expanded", "false");
-      layersToggle.focus();
-    } else if (instructionPanel && !instructionPanel.hidden) {
-      instructionPanel.hidden = true;
-      helpToggle?.setAttribute("aria-expanded", "false");
-      helpToggle?.focus();
-    } else if (!objectInfoPanel.hidden) {
+    if (workspace!.classList.contains("mode-object")) {
       hideObjectInfo();
-      searchInput.focus();
+      searchInput.blur();
+      return;
+    }
+    const hasOpenPanel = !workspace!.classList.contains("is-closed")
+      || (instructionPanel && !instructionPanel.hidden);
+    if (hasOpenPanel) {
+      const wasLayersOpen = workspace!.classList.contains("mode-layers");
+      const wasGuideOpen = instructionPanel && !instructionPanel.hidden;
+      setWorkspaceMode("closed");
+      if (wasLayersOpen) layersToggle!.focus();
+      else if (wasGuideOpen) helpToggle?.focus();
     } else if (document.activeElement === searchInput) {
       searchInput.blur();
     }
@@ -1766,6 +1813,9 @@ window.addEventListener("keydown", (event: KeyboardEvent) => {
   if (isEditing || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.key === "/") {
     event.preventDefault();
+    if (workspace!.classList.contains("is-closed") || workspace!.classList.contains("mode-layers")) {
+      setWorkspaceMode("explore");
+    }
     searchInput.focus();
   } else if (event.code === "Space" && !(target instanceof HTMLButtonElement)) {
     event.preventDefault();

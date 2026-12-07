@@ -20,144 +20,148 @@
       <header class="topbar">
         <div class="brand">
           <div class="brand-mark"><span></span><span></span><span></span></div>
-          <div>
-            <p class="eyebrow">CELESTIAL MECHANICS SIMULATOR</p>
+          <div class="brand-copy">
+            <p class="eyebrow">CELESTIAL MECHANICS</p>
             <h1>SOLAR <span>SYSTEM</span></h1>
           </div>
         </div>
 
-        <div class="status-wrap">
+        <div class="topbar-center">
           <span class="status-dot" id="status-dot"></span>
           <span id="status-label" aria-live="polite">READY</span>
         </div>
+
+        <nav class="topbar-actions" aria-label="Main controls">
+          <button id="catalogue-toggle" class="topbar-button is-active" type="button" aria-expanded="true" aria-controls="search-panel">
+            <span aria-hidden="true">⌕</span><span>Explore</span>
+          </button>
+          <button id="layers-toggle" class="topbar-button" type="button" aria-expanded="false" aria-controls="layers-panel">
+            <span aria-hidden="true">▤</span><span>Layers</span>
+          </button>
+          <button id="help-toggle" class="topbar-button" type="button" aria-expanded="false" aria-controls="instruction-panel">
+            <span aria-hidden="true">?</span><span>Guide</span>
+          </button>
+        </nav>
       </header>
 
+      <aside class="workspace is-explore" aria-label="Explore workspace">
+        <section id="search-panel" class="search-panel" aria-label="Celestial object search">
+          <div class="workspace-heading">
+            <div>
+              <p class="panel-kicker">DISCOVER THE UNIVERSE</p>
+              <h2>Object catalogue</h2>
+            </div>
+            <span id="search-count">LOADING</span>
+          </div>
+          <div class="search-field">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <input
+              id="object-search"
+              type="search"
+              placeholder="Find a planet, moon, comet…"
+              autocomplete="off"
+              aria-label="Search celestial objects"
+              aria-controls="search-results"
+            />
+            <button id="search-clear" type="button" aria-label="Clear search" hidden>×</button>
+          </div>
+          <p id="search-summary" class="search-summary">Search the catalogue or jump straight to a familiar destination.</p>
+          <div class="quick-picks" aria-label="Popular destinations">
+            <span>QUICK JUMPS</span>
+            <button type="button" data-search-preset="Sun">Sun</button>
+            <button type="button" data-search-preset="Earth">Earth</button>
+            <button type="button" data-search-preset="Mars">Mars</button>
+            <button type="button" data-search-preset="Jupiter">Jupiter</button>
+            <button type="button" data-search-preset="Saturn">Saturn</button>
+          </div>
+          <div id="search-results" class="search-results" role="group" aria-label="Search results"></div>
+        </section>
 
+        <aside id="object-info-panel" class="object-info-panel" aria-label="Celestial object information" aria-live="polite" hidden>
+          <div class="object-info-heading">
+            <div>
+              <p id="object-info-category" class="panel-kicker">CELESTIAL OBJECT</p>
+              <h2 id="object-info-name">Object name</h2>
+            </div>
+            <button id="object-info-close" type="button" aria-label="Close object information">×</button>
+          </div>
+          <p id="object-info-description" class="object-info-description"></p>
+          <dl id="object-info-details" class="object-info-details"></dl>
+          <button id="object-track-toggle" class="object-track-toggle" type="button" aria-pressed="false">Track orbital movement</button>
+          <p class="object-info-note">Live distances, coordinates and velocity use the simulation's compressed scene scale, not real astronomical units. Camera follow stops when you manually orbit or zoom.</p>
+        </aside>
+
+        <aside id="layers-panel" class="layers-panel" aria-label="Solar system visibility layers">
+          <div class="layers-heading">
+            <div>
+              <p class="panel-kicker">SCENE CONTENTS</p>
+              <h3>Visible layers</h3>
+            </div>
+            <span class="layers-count">8 GROUPS</span>
+          </div>
+          <p id="population-summary" class="population-summary">Loading object catalogue…</p>
+          <label><input type="checkbox" data-layer="dwarfs" checked /><span><b>Dwarf planets</b><small>Ceres, Pluto, Haumea, Makemake, Eris</small></span></label>
+          <label><input type="checkbox" data-layer="moons" checked /><span><b>Moons and moonlets</b><small>27 named satellites + 180 generated moonlets</small></span></label>
+          <label><input type="checkbox" data-layer="asteroids" checked /><span><b>Asteroid populations</b><small>Irregular main belt, scattered near-Earth objects, Trojans, centaurs</small></span></label>
+          <label><input type="checkbox" data-layer="transneptunian" checked /><span><b>Kuiper / scattered / Oort</b><small>Trans-Neptunian and detached objects</small></span></label>
+          <label><input type="checkbox" data-layer="comets" checked /><span><b>Comets</b><small>Moving nuclei and anti-solar tails</small></span></label>
+          <label><input type="checkbox" data-layer="medium" checked /><span><b>Meteoroids / solar wind</b><small>Dust, fragments and moving plasma parcels</small></span></label>
+          <label><input type="checkbox" data-layer="spacecraft" checked /><span><b>Human-made objects</b><small>Voyagers, probes, Hubble, ISS, landers and rovers</small></span></label>
+          <label><input type="checkbox" data-layer="heliosphere" checked /><span><b>Heliosphere / heliopause</b><small>Distant solar-wind boundary</small></span></label>
+        </aside>
+      </aside>
 
       <section class="simulation-panel" aria-label="Simulation controls">
         <div class="simulation-heading">
-          <span class="panel-kicker">SIMULATION TIME</span>
-          <span id="simulation-time" aria-live="polite">T+ 00:00:00</span>
-        </div>
-        <div class="simulation-controls">
-          <button id="time-step-back" type="button" title="Step backward 10 simulation seconds" aria-label="Step backward">−10s</button>
-          <button id="simulation-toggle" type="button" aria-pressed="true">Pause</button>
-          <button id="time-step-forward" type="button" title="Step forward 10 simulation seconds" aria-label="Step forward">+10s</button>
-          <label class="speed-control">Speed
+          <div class="simulation-time-copy">
+            <span class="panel-kicker">SIMULATION</span>
+            <span id="simulation-time" aria-live="polite">T+ 00:00:00</span>
+          </div>
+          <label class="speed-control"><span>Speed</span>
             <select id="simulation-speed" aria-label="Simulation speed">
               <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option>
               <option value="2">2×</option><option value="5">5×</option><option value="10">10×</option>
             </select>
           </label>
         </div>
-        <div class="simulation-visibility">
-          <label><input id="orbit-paths-toggle" type="checkbox" checked /> Orbital paths</label>
-          <label><input id="trajectories-toggle" type="checkbox" checked /> Trajectories</label>
+        <div class="simulation-controls">
+          <button id="time-step-back" class="icon-control" type="button" title="Step backward 10 simulation seconds" aria-label="Step backward">−10s</button>
+          <button id="simulation-toggle" class="play-control" type="button" aria-pressed="true"><span aria-hidden="true">Ⅱ</span> Pause</button>
+          <button id="time-step-forward" class="icon-control" type="button" title="Step forward 10 simulation seconds" aria-label="Step forward">+10s</button>
+          <span class="dock-divider" aria-hidden="true"></span>
+          <label class="visibility-control"><input id="orbit-paths-toggle" type="checkbox" aria-label="Orbital paths" checked /> <span>Orbits</span></label>
+          <label class="visibility-control"><input id="trajectories-toggle" type="checkbox" aria-label="Trajectories" checked /> <span>Trails</span></label>
+          <button id="reset-button" class="reset-control" type="button" title="Reset system position"><span aria-hidden="true">↺</span><span>Reset</span></button>
         </div>
       </section>
-
-      <section id="search-panel" class="search-panel" aria-label="Celestial object search">
-        <div class="search-heading">
-          <span>OBJECT CATALOGUE</span>
-          <span id="search-count">LOADING</span>
-        </div>
-        <div class="search-field">
-          <input
-            id="object-search"
-            type="search"
-            placeholder="Search planets, moons, comets..."
-            autocomplete="off"
-            aria-label="Search celestial objects"
-            aria-controls="search-results"
-          />
-          <button id="search-clear" type="button" aria-label="Clear search" hidden>×</button>
-        </div>
-        <p id="search-summary" class="search-summary">Loading named objects…</p>
-        <div id="search-results" class="search-results" role="group" aria-label="Search results"></div>
-      </section>
-
-      <aside id="object-info-panel" class="object-info-panel" aria-label="Celestial object information" aria-live="polite" hidden>
-        <div class="object-info-heading">
-          <div>
-            <p id="object-info-category" class="panel-kicker">CELESTIAL OBJECT</p>
-            <h2 id="object-info-name">Object name</h2>
-          </div>
-          <button id="object-info-close" type="button" aria-label="Close object information">×</button>
-        </div>
-        <p id="object-info-description" class="object-info-description"></p>
-        <dl id="object-info-details" class="object-info-details"></dl>
-        <button id="object-track-toggle" class="object-track-toggle" type="button" aria-pressed="false">Track orbital movement</button>
-        <p class="object-info-note">Live distances, coordinates and velocity use the simulation's compressed scene scale, not real astronomical units. Camera follow stops when you manually orbit or zoom.</p>
-      </aside>
 
       <section class="instruction-panel" id="instruction-panel" hidden>
-        <p class="panel-kicker">INTERACTIVE SOLAR SYSTEM</p>
-        <h2>Explore the whole system.</h2>
-        <p class="instruction-copy">From the inner planets to the distant Oort Cloud: moons, dwarf planets, small bodies, comets and spacecraft are now included.</p>
-        <div class="control-row">
-          <span class="control-key">CLICK</span>
-          <span>Open an object's information</span>
+        <div class="workspace-heading">
+          <div>
+            <p class="panel-kicker">QUICK GUIDE</p>
+            <h2>Explore the system</h2>
+          </div>
         </div>
-        <div class="control-row">
-          <span class="control-key">LMB</span>
-          <span>Drag a planet or star</span>
-        </div>
-        <div class="control-row">
-          <span class="control-key">SUN</span>
-          <span>Move the whole system</span>
-        </div>
-        <div class="control-row">
-          <span class="control-key">DRAG</span>
-          <span>Orbit camera in empty space</span>
-        </div>
-        <div class="control-row">
-          <span class="control-key">WHEEL</span>
-          <span>Zoom through the system</span>
-        </div>
-        <div class="control-row">
-          <span class="control-key">LAYERS</span>
-          <span>Show or hide object groups</span>
+        <p class="instruction-copy">Drag through space to orbit the camera. Select a celestial body to inspect it, or move planets and stars individually.</p>
+        <div class="guide-grid">
+          <div class="guide-item"><span class="control-key">CLICK</span><span>Inspect an object</span></div>
+          <div class="guide-item"><span class="control-key">DRAG</span><span>Orbit camera / move objects</span></div>
+          <div class="guide-item"><span class="control-key">WHEEL</span><span>Zoom in and out</span></div>
+          <div class="guide-item"><span class="control-key">SPACE</span><span>Pause or resume time</span></div>
+          <div class="guide-item"><span class="control-key">/</span><span>Focus object search</span></div>
+          <div class="guide-item"><span class="control-key">ESC</span><span>Close the active panel</span></div>
         </div>
       </section>
 
       <footer class="bottombar">
         <div class="scene-coordinate">
           <span class="coordinate-pulse"></span>
-          <span>SOLAR SYSTEM</span>
-          <span class="separator">/</span>
-          <span class="muted">PLANETS · DWARFS · MOONS · SMALL BODIES · SPACECRAFT</span>
+          <span>LIVE 3D ENVIRONMENT</span>
+          <span class="separator">·</span>
+          <span class="muted">PLANETS / MOONS / SMALL BODIES / SPACECRAFT</span>
         </div>
-        <div class="footer-actions">
-          <button id="help-toggle" type="button" aria-expanded="false" aria-controls="instruction-panel">Help</button>
-          <button id="layers-toggle" type="button" aria-expanded="false" aria-controls="layers-panel">
-            <span class="layers-icon">☷</span>
-            Layers
-          </button>
-          <button id="reset-button" type="button">
-            <span class="reset-icon">↺</span>
-            Reset system
-          </button>
-        </div>
+        <div class="footer-caption">DRAG TO EXPLORE <span>•</span> SELECT TO INSPECT</div>
       </footer>
-
-      <aside id="layers-panel" class="layers-panel" aria-label="Solar system visibility layers">
-        <div class="layers-heading">
-          <div>
-            <p class="panel-kicker">SCENE CONTENTS</p>
-            <h3>Visible layers</h3>
-          </div>
-          <span class="layers-count">8 GROUPS</span>
-        </div>
-        <p id="population-summary" class="population-summary">Loading object catalogue…</p>
-        <label><input type="checkbox" data-layer="dwarfs" checked /><span><b>Dwarf planets</b><small>Ceres, Pluto, Haumea, Makemake, Eris</small></span></label>
-        <label><input type="checkbox" data-layer="moons" checked /><span><b>Moons and moonlets</b><small>27 named satellites + 180 generated moonlets</small></span></label>
-        <label><input type="checkbox" data-layer="asteroids" checked /><span><b>Asteroid populations</b><small>Irregular main belt, scattered near-Earth objects, Trojans, centaurs</small></span></label>
-        <label><input type="checkbox" data-layer="transneptunian" checked /><span><b>Kuiper / scattered / Oort</b><small>Trans-Neptunian and detached objects</small></span></label>
-        <label><input type="checkbox" data-layer="comets" checked /><span><b>Comets</b><small>Moving nuclei and anti-solar tails</small></span></label>
-        <label><input type="checkbox" data-layer="medium" checked /><span><b>Meteoroids / solar wind</b><small>Dust, fragments and moving plasma parcels</small></span></label>
-        <label><input type="checkbox" data-layer="spacecraft" checked /><span><b>Human-made objects</b><small>Voyagers, probes, Hubble, ISS, landers and rovers</small></span></label>
-        <label><input type="checkbox" data-layer="heliosphere" checked /><span><b>Heliosphere / heliopause</b><small>Distant solar-wind boundary</small></span></label>
-      </aside>
 
       <div class="center-hint" id="center-hint">
         <span class="hint-mouse">↖</span>

@@ -43,6 +43,14 @@ test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   expect(zoomedLod.cameraDistance).toBeLessThan(initialLod.cameraDistance);
 });
 
+test("quick-jump destinations populate the object catalogue search", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  await page.getByRole("button", { name: "Mars", exact: true }).click();
+  await expect(page.getByRole("searchbox", { name: "Search celestial objects" })).toHaveValue("Mars");
+  await expect(page.getByRole("button", { name: "Mars, planet" })).toBeVisible();
+});
+
 test("searches for Earth, selects it, shows information and focuses the camera", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
@@ -55,7 +63,7 @@ test("searches for Earth, selects it, shows information and focuses the camera",
   await expect(page.locator("#object-info-category")).toHaveText("PLANET");
   await expect(page.locator("#object-info-details")).toContainText("MODEL DISTANCE");
   await expect(page.locator("#status-label")).toContainText("SELECTED EARTH");
-  await expect(earth).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('#search-results .search-result[aria-pressed="true"]')).toHaveCount(1);
   console.log("[tracking-center]", await page.evaluate(() => (window as Window & { __solarSystemPerformance: unknown }).__solarSystemPerformance));
   await expect.poll(async () => page.evaluate(() => {
     const diagnostics = (window as Window & { __solarSystemPerformance: { trackedObjectCenterOffset: { x: number; y: number } | null } }).__solarSystemPerformance;
@@ -151,10 +159,15 @@ test("keeps the desktop and mobile control zones separated", async ({ page, isMo
   await page.getByRole("searchbox", { name: "Search celestial objects" }).fill("Earth");
   await page.getByRole("button", { name: "Earth, planet" }).click();
   const info = await bounds("#object-info-panel");
-  expect(intersects(search, info)).toBe(false);
+  await expect(page.locator("#search-panel")).toBeHidden();
+  await expect(page.locator("#object-info-panel")).toBeVisible();
   expect(intersects(dock, info)).toBe(false);
 
-  await page.getByRole("button", { name: "Help" }).click();
+  await page.getByRole("button", { name: "Explore" }).click();
+  await expect(page.locator("#search-panel")).toBeVisible();
+  await expect(page.locator("#object-info-panel")).toBeHidden();
+
+  await page.getByRole("button", { name: "Guide" }).click();
   await expect(page.locator("#instruction-panel")).toBeVisible();
   await expect(page.locator("#help-toggle")).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
