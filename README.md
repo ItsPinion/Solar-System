@@ -142,4 +142,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and pull-request guida
 
 ## License
 
-No open-source license is currently specified. All rights are reserved; redistribution, modification, and commercial use are not granted by this repository. Add an explicit license only if you intend to distribute the source under open-source terms.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for the full license text.
