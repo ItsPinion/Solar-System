@@ -327,8 +327,8 @@ const planetFragmentShader = `
     vec3 lightDirection = normalize(uSunPosition - vWorldPosition);
     vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
     float diffuse = max(dot(normal, lightDirection), 0.0);
-    float ambient = 0.21;
-    float lighting = ambient + diffuse * 0.98;
+    float ambient = 0.26;
+    float lighting = ambient + diffuse * 1.02;
 
     // A restrained broad specular glint and stronger atmospheric rim help
     // the spherical silhouette read as a lit 3D body at system-wide zoom.
@@ -341,7 +341,7 @@ const planetFragmentShader = `
 
     surface *= lighting;
     surface += vec3(1.0, 0.82, 0.62) * specular;
-    surface += rimColor * rim * 0.40;
+    surface += rimColor * rim * 0.48;
     surface += vec3(0.012, 0.018, 0.035) * (1.0 - diffuse) * 0.35;
     surface *= 1.0 + relief;
 

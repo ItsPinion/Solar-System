@@ -63,6 +63,7 @@ interface MoonAnimator {
   mesh: THREE.Object3D;
   speed: number;
   spin: number;
+  worldPosition: THREE.Vector3;
 }
 
 interface OrbitAnimator {
@@ -234,7 +235,8 @@ function addBeltPoints(
     depthWrite: false,
   }));
   points.rotation.x = inclination;
-  points.frustumCulled = false;
+  geometry.computeBoundingSphere();
+  points.frustumCulled = true;
   parent.add(points);
   return points;
 }
@@ -284,7 +286,8 @@ function addNearEarthScatter(
     opacity,
     depthWrite: false,
   }));
-  points.frustumCulled = false;
+  geometry.computeBoundingSphere();
+  points.frustumCulled = true;
   parent.add(points);
   return points;
 }
@@ -308,7 +311,7 @@ function addAsteroidInstances(
     vertexColors: true,
   });
   const rocks = new THREE.InstancedMesh(geometry, material, count);
-  rocks.frustumCulled = false;
+  rocks.frustumCulled = true;
   rocks.castShadow = false;
   rocks.receiveShadow = false;
 
@@ -338,6 +341,7 @@ function addAsteroidInstances(
 
   rocks.instanceMatrix.needsUpdate = true;
   if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
+  rocks.computeBoundingSphere();
   parent.add(rocks);
   return rocks;
 }
@@ -397,7 +401,8 @@ function addSphericalCloud(
     opacity,
     depthWrite: false,
   }));
-  cloud.frustumCulled = false;
+  geometry.computeBoundingSphere();
+  cloud.frustumCulled = true;
   parent.add(cloud);
   return cloud;
 }
@@ -454,6 +459,7 @@ function addNamedMoon(
     mesh: moon,
     speed: record.speed,
     spin: randomBetween(-0.3, 0.3),
+    worldPosition: new THREE.Vector3(),
   });
   return moon;
 }
@@ -804,6 +810,7 @@ export function createExtendedSolarSystem(
       mesh: model,
       speed: 0,
       spin: 0,
+      worldPosition: new THREE.Vector3(),
     });
   }
 
@@ -860,6 +867,7 @@ export function createExtendedSolarSystem(
         mesh: moonlet,
         speed: randomBetween(0.22, 1.35) * (Math.random() < 0.5 ? -1 : 1),
         spin: randomBetween(-0.5, 0.5),
+        worldPosition: new THREE.Vector3(),
       });
       moonInitialPhases.set(orbit, orbit.rotation.y);
       generatedMoonlets += 1;
@@ -1069,7 +1077,8 @@ export function createExtendedSolarSystem(
         depthWrite: false,
       }),
     );
-    orbitTrack.frustumCulled = false;
+    orbitTrack.geometry.computeBoundingSphere();
+    orbitTrack.frustumCulled = true;
     layers.comets.add(orbitTrack);
 
     const motionTrail = createLine(config.color, 0.62, COMET_HISTORY_POINTS);
@@ -1147,7 +1156,8 @@ export function createExtendedSolarSystem(
     opacity: 0.32,
     depthWrite: false,
   }));
-  solarWind.frustumCulled = false;
+  solarWind.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 28);
+  solarWind.frustumCulled = true;
   layers.medium.add(solarWind);
 
   // Heliosphere / heliopause is deliberately a subtle wire boundary, not a solid disk.
@@ -1233,6 +1243,7 @@ export function createExtendedSolarSystem(
         mesh: craft,
         speed,
         spin: 0.2,
+        worldPosition: new THREE.Vector3(),
       });
     }
   }
@@ -1276,6 +1287,7 @@ export function createExtendedSolarSystem(
         mesh: rover,
         speed: 0,
         spin: 0,
+        worldPosition: new THREE.Vector3(),
       });
     }
   }
@@ -1327,6 +1339,7 @@ export function createExtendedSolarSystem(
   const cometVelocityDirection = new THREE.Vector3();
   const cometIonPoint = new THREE.Vector3();
   const cometDustPoint = new THREE.Vector3();
+  const cometLabelOffset = new THREE.Vector3(0, 0.22, 0);
   let trajectoriesVisible = true;
 
   function setOrbitPathsVisible(visible: boolean): void {
@@ -1352,9 +1365,9 @@ export function createExtendedSolarSystem(
     // Their anchors follow each parent body's current world position every frame.
     solarSystem.updateMatrixWorld(true);
     for (const moon of moonAnimators) {
-      const parentWorldPosition = moon.parent.getWorldPosition(new THREE.Vector3());
-      solarSystem.worldToLocal(parentWorldPosition);
-      moon.anchor.position.copy(parentWorldPosition);
+      moon.parent.getWorldPosition(moon.worldPosition);
+      solarSystem.worldToLocal(moon.worldPosition);
+      moon.anchor.position.copy(moon.worldPosition);
       const initialPhase = moonInitialPhases.get(moon.orbit) ?? 0;
       moon.orbit.rotation.y = initialPhase + moon.speed * elapsedTime;
       moon.mesh.rotation.y = moon.spin * elapsedTime;
@@ -1463,7 +1476,7 @@ export function createExtendedSolarSystem(
       dustPositions.needsUpdate = true;
 
       const label = comet.head.userData.label as THREE.Sprite | undefined;
-      if (label) label.position.copy(cometPosition).add(new THREE.Vector3(0, 0.22, 0));
+      if (label) label.position.copy(cometPosition).add(cometLabelOffset);
     }
 
     // Solar wind parcels continuously stream outward and recycle near the Sun.

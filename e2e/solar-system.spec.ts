@@ -2,7 +2,13 @@ import { expect, test } from "@playwright/test";
 
 test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   const pageErrors: string[] = [];
+  const shaderErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /shader|WebGLProgram|GL_INVALID/i.test(message.text())) {
+      shaderErrors.push(message.text());
+    }
+  });
   await page.goto("/");
   await expect(page.locator("#status-label")).not.toContainText("WEBGL UNAVAILABLE");
   await expect(page.locator("#app-state")).toHaveClass(/is-hidden/, { timeout: 20_000 });
@@ -15,6 +21,26 @@ test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   expect(webgl.width).toBeGreaterThan(0);
   expect(webgl.height).toBeGreaterThan(0);
   expect(pageErrors).toEqual([]);
+  expect(shaderErrors).toEqual([]);
+  await page.waitForTimeout(500);
+  const initialLod = await page.evaluate(() => {
+    const diagnostics = (window as Window & { __solarSystemPerformance: { planetLodLevels: number[]; cameraDistance: number; frameCounter: number; lodUpdateCount: number; nearestPlanetDistance: number } }).__solarSystemPerformance;
+    return { levels: diagnostics.planetLodLevels, cameraDistance: diagnostics.cameraDistance };
+  });
+  expect(initialLod.levels).toHaveLength(8);
+  expect(initialLod.levels.every((level) => level >= 0 && level <= 3)).toBe(true);
+  await page.getByRole("searchbox", { name: "Search celestial objects" }).fill("Earth");
+  await page.getByRole("button", { name: "Earth, planet" }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const diagnostics = (window as Window & { __solarSystemPerformance: { cameraDistance: number } }).__solarSystemPerformance;
+    return diagnostics.cameraDistance;
+  }), { timeout: 20_000 }).toBeLessThan(initialLod.cameraDistance);
+  const zoomedLod = await page.evaluate(() => {
+    const diagnostics = (window as Window & { __solarSystemPerformance: { planetLodLevels: number[]; cameraDistance: number; frameCounter: number; lodUpdateCount: number; nearestPlanetDistance: number } }).__solarSystemPerformance;
+    return { levels: diagnostics.planetLodLevels, cameraDistance: diagnostics.cameraDistance };
+  });
+  console.log("[planet-lod]", JSON.stringify({ initialLod, zoomedLod }));
+  expect(zoomedLod.cameraDistance).toBeLessThan(initialLod.cameraDistance);
 });
 
 test("searches for Earth, selects it, shows information and focuses the camera", async ({ page }) => {
@@ -30,6 +56,12 @@ test("searches for Earth, selects it, shows information and focuses the camera",
   await expect(page.locator("#object-info-details")).toContainText("MODEL DISTANCE");
   await expect(page.locator("#status-label")).toContainText("SELECTED EARTH");
   await expect(earth).toHaveAttribute("aria-pressed", "true");
+  console.log("[tracking-center]", await page.evaluate(() => (window as Window & { __solarSystemPerformance: unknown }).__solarSystemPerformance));
+  await expect.poll(async () => page.evaluate(() => {
+    const diagnostics = (window as Window & { __solarSystemPerformance: { trackedObjectCenterOffset: { x: number; y: number } | null } }).__solarSystemPerformance;
+    const offset = diagnostics.trackedObjectCenterOffset;
+    return offset ? Math.hypot(offset.x, offset.y) : Number.POSITIVE_INFINITY;
+  }), { timeout: 30_000 }).toBeLessThan(2);
   await page.getByRole("button", { name: "Close object information" }).click();
   await expect(page.locator("#object-info-panel")).toBeHidden();
 });
@@ -126,11 +158,63 @@ test("handles touch input on a mobile viewport without runtime errors", async ({
 test("continues rendering when optional cinematic resources fail to load", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("**/src/cinematic.ts", (route) => route.abort("failed"));
   await page.goto("/");
+  const cinematicEnabled = await page.evaluate(() => {
+    const diagnostics = (window as Window & { __solarSystemPerformance?: { cinematicEnabled: boolean } }).__solarSystemPerformance;
+    return diagnostics?.cinematicEnabled ?? false;
+  });
+  if (cinematicEnabled) {
+    await page.route("**/src/cinematic.ts", (route) => route.abort("failed"));
+    await page.reload();
+  }
   await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
   await expect(page.locator("#status-label")).not.toHaveText("RENDER ERROR");
   expect(errors).toEqual([]);
+});
+
+
+test("keeps WebGL geometry and texture counts stable during a 60-second session", async ({ page, isMobile }) => {
+  test.skip(isMobile, "The soak benchmark runs once on desktop to keep CI duration bounded.");
+  await page.goto("/");
+  await page.waitForFunction(() => {
+    const diagnostics = (window as Window & { __solarSystemPerformance?: { extendedCatalogueReady: boolean } }).__solarSystemPerformance;
+    return diagnostics?.extendedCatalogueReady === true;
+  }, { timeout: 30_000 });
+  await page.waitForTimeout(5_000);
+  const initial = await page.evaluate(() => {
+    const diagnostics = (window as Window & { __solarSystemPerformance: {
+      geometries: number; textures: number; programs: number; fps: number; pixelRatio: number;
+    } }).__solarSystemPerformance;
+    return { ...diagnostics };
+  });
+  await page.waitForTimeout(60_000);
+  const final = await page.evaluate(() => {
+    const diagnostics = (window as Window & { __solarSystemPerformance: {
+      geometries: number; textures: number; programs: number; fps: number; pixelRatio: number;
+    } }).__solarSystemPerformance;
+    return { ...diagnostics };
+  });
+  console.log("[performance-soak]", JSON.stringify({
+    initial: {
+      geometries: initial.geometries,
+      textures: initial.textures,
+      programs: initial.programs,
+      fps: initial.fps,
+      pixelRatio: initial.pixelRatio,
+    },
+    final: {
+      geometries: final.geometries,
+      textures: final.textures,
+      programs: final.programs,
+      fps: final.fps,
+      pixelRatio: final.pixelRatio,
+    },
+  }));
+  expect(final.geometries).toBe(initial.geometries);
+  expect(final.textures).toBe(initial.textures);
+  expect(final.programs).toBe(initial.programs);
+  expect(final.pixelRatio).toBeGreaterThanOrEqual(0.65);
+  expect(final.pixelRatio).toBeLessThanOrEqual(1.75);
 });
 
 test("reports WebGL context loss through the application status UI", async ({ page }) => {

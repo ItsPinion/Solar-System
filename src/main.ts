@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { createExtendedSolarSystem } from "./populations";
+import type { ExtendedSolarSystem } from "./populations";
 import { adjustSimulationTime, findSearchMatches, formatSimulationTime, normalizeSearchText } from "./core.js";
 import {
   createAtmosphereMaterial,
@@ -79,7 +79,14 @@ try {
   if (statusLabel) statusLabel.textContent = "WEBGL UNAVAILABLE";
   throw error;
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompactDevice ? 1.25 : 1.75));
+const reportedDeviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+const hardwareThreads = navigator.hardwareConcurrency || 4;
+const isLowEndDevice = isCompactDevice
+  || (reportedDeviceMemory !== undefined && reportedDeviceMemory <= 4)
+  || hardwareThreads <= 2;
+const basePixelRatio = Math.min(window.devicePixelRatio || 1, isLowEndDevice ? 1.15 : 1.75);
+let adaptiveRenderScale = 1;
+renderer.setPixelRatio(basePixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -156,37 +163,25 @@ void import("./cinematic")
 
 const STAR_COUNT = 4200;
 const starHomePositions = new Float32Array(STAR_COUNT * 3);
-const starBaseColors = new Float32Array(STAR_COUNT * 3);
 const starPulsePhase = new Float32Array(STAR_COUNT);
 const starPulseFrequency = new Float32Array(STAR_COUNT);
 const starPulseStrength = new Float32Array(STAR_COUNT);
 const starGlowIndexByStar = new Int32Array(STAR_COUNT).fill(-1);
 
-function makeStarGlowMap(): THREE.CanvasTexture {
-  const glowCanvas = document.createElement("canvas");
-  glowCanvas.width = 64;
-  glowCanvas.height = 64;
-  const context = glowCanvas.getContext("2d");
-  if (!context) throw new Error("Canvas 2D context is unavailable.");
 
-  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, "rgba(255,255,255,0.95)");
-  gradient.addColorStop(0.12, "rgba(255,255,255,0.72)");
-  gradient.addColorStop(0.35, "rgba(255,255,255,0.22)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 64, 64);
-
-  const texture = new THREE.CanvasTexture(glowCanvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-function createStarField(): { points: THREE.Points; glowPoints: THREE.Points } {
+function createStarField(): {
+  points: THREE.Points;
+  glowPoints: THREE.Points;
+  uniforms: { time: { value: number } };
+  glowUniforms: { time: { value: number } };
+} {
   const positions = new Float32Array(STAR_COUNT * 3);
   const colors = new Float32Array(STAR_COUNT * 3);
   const glowPositions: number[] = [];
   const glowColors: number[] = [];
+  const glowPhases: number[] = [];
+  const glowFrequencies: number[] = [];
+  const glowStrengths: number[] = [];
   const palette = [
     new THREE.Color(0xffffff),
     new THREE.Color(0xb9d7ff),
@@ -223,7 +218,6 @@ function createStarField(): { points: THREE.Points; glowPoints: THREE.Points } {
     const red = tint.r * brightness;
     const green = tint.g * brightness;
     const blue = tint.b * brightness;
-    starBaseColors.set([red, green, blue], i * 3);
     colors.set([red, green, blue], i * 3);
 
     // Reserve a small subset for larger additive glow halos.
@@ -231,6 +225,9 @@ function createStarField(): { points: THREE.Points; glowPoints: THREE.Points } {
       starGlowIndexByStar[i] = glowPositions.length / 3;
       glowPositions.push(x, y, z);
       glowColors.push(red, green, blue);
+      glowPhases.push(starPulsePhase[i]!);
+      glowFrequencies.push(starPulseFrequency[i]!);
+      glowStrengths.push(starPulseStrength[i]!);
     }
   }
 
@@ -238,18 +235,49 @@ function createStarField(): { points: THREE.Points; glowPoints: THREE.Points } {
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
-  const material = new THREE.PointsMaterial({
-    // A fixed, small pixel footprint keeps distant stars readable.
-    size: 2.0,
-    sizeAttenuation: false,
-    vertexColors: true,
+  geometry.setAttribute("aPhase", new THREE.BufferAttribute(starPulsePhase, 1));
+  geometry.setAttribute("aFrequency", new THREE.BufferAttribute(starPulseFrequency, 1));
+  geometry.setAttribute("aStrength", new THREE.BufferAttribute(starPulseStrength, 1));
+  geometry.computeBoundingSphere();
+
+  const uniforms = { time: { value: 0 } };
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uTime: uniforms.time },
     transparent: true,
-    opacity: 0.94,
     depthWrite: false,
+    vertexShader: `
+      attribute float aPhase;
+      attribute float aFrequency;
+      attribute float aStrength;
+      varying vec3 vColor;
+      varying float vAlpha;
+      uniform float uTime;
+      void main() {
+        float wave = (sin(uTime * aFrequency + aPhase) + 1.0) * 0.5;
+        float pulse = aStrength > 0.55
+          ? 0.2 + pow(wave, 12.0) * (1.15 + aStrength * 0.45)
+          : 0.82 + (wave - 0.5) * aStrength * 0.72;
+        vColor = color * pulse;
+        vAlpha = 0.78 + pulse * 0.22;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        gl_PointSize = 2.0;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        float radius = length(gl_PointCoord - vec2(0.5));
+        float alpha = 1.0 - smoothstep(0.34, 0.5, radius);
+        gl_FragColor = vec4(vColor, alpha * vAlpha);
+      }
+    `,
+    vertexColors: true,
   });
 
   const points = new THREE.Points(geometry, material);
-  points.frustumCulled = false;
+  points.frustumCulled = true;
 
   const glowGeometry = new THREE.BufferGeometry();
   glowGeometry.setAttribute(
@@ -260,26 +288,58 @@ function createStarField(): { points: THREE.Points; glowPoints: THREE.Points } {
     "color",
     new THREE.BufferAttribute(new Float32Array(glowColors), 3),
   );
+  glowGeometry.setAttribute("aPhase", new THREE.Float32BufferAttribute(glowPhases, 1));
+  glowGeometry.setAttribute("aFrequency", new THREE.Float32BufferAttribute(glowFrequencies, 1));
+  glowGeometry.setAttribute("aStrength", new THREE.Float32BufferAttribute(glowStrengths, 1));
+  glowGeometry.computeBoundingSphere();
 
-  const glowMaterial = new THREE.PointsMaterial({
-    map: makeStarGlowMap(),
-    size: 7.5,
-    sizeAttenuation: false,
-    vertexColors: true,
+  const glowUniforms = { time: { value: 0 } };
+  const glowMaterial = new THREE.ShaderMaterial({
+    uniforms: { uTime: glowUniforms.time },
     transparent: true,
-    opacity: 0.86,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    vertexColors: true,
+    vertexShader: `
+      attribute float aPhase;
+      attribute float aFrequency;
+      attribute float aStrength;
+      varying vec3 vColor;
+      varying float vPulse;
+      uniform float uTime;
+      void main() {
+        float wave = (sin(uTime * aFrequency + aPhase) + 1.0) * 0.5;
+        float pulse = aStrength > 0.55
+          ? 0.2 + pow(wave, 12.0) * (1.15 + aStrength * 0.45)
+          : 0.82 + (wave - 0.5) * aStrength * 0.72;
+        vColor = color * pulse * 1.4;
+        vPulse = pulse;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        gl_PointSize = 7.5;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vPulse;
+      void main() {
+        float radius = length(gl_PointCoord - vec2(0.5));
+        float alpha = exp(-radius * radius * 18.0) * (1.0 - smoothstep(0.36, 0.5, radius));
+        gl_FragColor = vec4(vColor, alpha * 0.86);
+      }
+    `,
   });
 
   const glowPoints = new THREE.Points(glowGeometry, glowMaterial);
-  glowPoints.frustumCulled = false;
-  return { points, glowPoints };
+  glowPoints.frustumCulled = true;
+  return { points, glowPoints, uniforms, glowUniforms };
 }
 
 const starFieldBundle = createStarField();
 const starField = starFieldBundle.points;
 const starGlowField = starFieldBundle.glowPoints;
+const starPulseUniforms = starFieldBundle.uniforms;
+const starGlowPulseUniforms = starFieldBundle.glowUniforms;
 scene.add(starField, starGlowField);
 
 // -----------------------------------------------------------------------------
@@ -862,6 +922,7 @@ const planetConfigs: PlanetConfig[] = [
 ];
 
 const orbitingPlanets: OrbitingPlanet[] = [];
+const planetLodEntries: Array<{ mesh: THREE.Mesh; geometries: THREE.SphereGeometry[]; level: number }> = [];
 const planetSurfaceMaterials: THREE.ShaderMaterial[] = [];
 const planetAtmosphereMaterials: THREE.ShaderMaterial[] = [];
 const sunWorldPosition = new THREE.Vector3();
@@ -946,10 +1007,14 @@ for (const config of planetConfigs) {
   });
   planetSurfaceMaterials.push(planetMaterial);
 
-  const planet = new THREE.Mesh(
+  const planetGeometries = [
+    new THREE.SphereGeometry(config.radius, 24, 16),
+    new THREE.SphereGeometry(config.radius, 36, 24),
+    new THREE.SphereGeometry(config.radius, 60, 40),
     new THREE.SphereGeometry(config.radius, 96, 64),
-    planetMaterial,
-  );
+  ];
+  const planet = new THREE.Mesh(planetGeometries[3]!, planetMaterial);
+  planetLodEntries.push({ mesh: planet, geometries: planetGeometries, level: 3 });
   planet.userData.celestialName = config.name;
   planet.position.set(config.distance, 0, 0);
   planet.scale.setScalar(PLANET_BODY_SCALE);
@@ -1015,8 +1080,10 @@ for (const config of planetConfigs) {
   });
 }
 
-// All extended populations are attached to the same moving solar-system root.
-const extendedSystem = createExtendedSolarSystem(solarSystem, orbitingPlanets);
+// Extended populations are loaded after the core scene is interactive. This
+// keeps the initial route smaller and avoids building thousands of particles
+// before the first frame can be displayed.
+let extendedSystem: ExtendedSolarSystem | null = null;
 
 // One scene-backed catalogue is shared by search and the later selection features.
 // Each entry points to the actual moving Three.js object, not a copied position.
@@ -1033,7 +1100,6 @@ const searchableObjects: SearchResult[] = [
     category: "Planet",
     object: planet.mesh,
   })),
-  ...extendedSystem.searchableObjects,
 ].sort((a, b) => a.name.localeCompare(b.name));
 
 let selectedSearchObject: SearchResult | null = null;
@@ -1256,9 +1322,7 @@ renderSearchResults();
 
 const populationSummary = document.querySelector<HTMLElement>("#population-summary");
 if (populationSummary) {
-  const counts = extendedSystem.counts;
-  populationSummary.textContent =
-    `${counts.dwarfPlanets} dwarf planets · ${counts.namedMoons} named moons + ${counts.generatedMoonlets} generated moonlets · ${counts.namedAsteroids} named asteroids · ${counts.smallBodies.toLocaleString()} generated small-body particles · ${counts.comets} comets · ${counts.spacecraft} spacecraft`;
+  populationSummary.textContent = "Loading extended object catalogue…";
 }
 
 layersToggle.addEventListener("click", () => {
@@ -1267,11 +1331,43 @@ layersToggle.addEventListener("click", () => {
 });
 
 layersPanel.querySelectorAll<HTMLInputElement>("[data-layer]").forEach((control) => {
-  const layerName = control.dataset.layer as keyof typeof extendedSystem.layers | undefined;
+  const layerName = control.dataset.layer as keyof ExtendedSolarSystem["layers"] | undefined;
   if (!layerName) return;
   control.addEventListener("change", () => {
-    extendedSystem.layers[layerName].visible = control.checked;
+    if (extendedSystem) extendedSystem.layers[layerName].visible = control.checked;
   });
+});
+
+void import("./populations").then(({ createExtendedSolarSystem }) => {
+  const initializePopulations = () => {
+    extendedSystem = createExtendedSolarSystem(solarSystem, orbitingPlanets);
+    searchableObjects.push(...extendedSystem.searchableObjects);
+    searchableObjects.sort((a, b) => a.name.localeCompare(b.name));
+    renderSearchResults();
+    if (populationSummary) {
+      const counts = extendedSystem.counts;
+      populationSummary.textContent =
+        `${counts.dwarfPlanets} dwarf planets · ${counts.namedMoons} named moons + ${counts.generatedMoonlets} generated moonlets · ${counts.namedAsteroids} named asteroids · ${counts.smallBodies.toLocaleString()} generated small-body particles · ${counts.comets} comets · ${counts.spacecraft} spacecraft`;
+    }
+    for (const control of layersPanel.querySelectorAll<HTMLInputElement>("[data-layer]")) {
+      const layerName = control.dataset.layer as keyof ExtendedSolarSystem["layers"] | undefined;
+      if (layerName) extendedSystem.layers[layerName].visible = control.checked;
+    }
+    extendedSystem.setOrbitPathsVisible(orbitPathsToggle.checked);
+    extendedSystem.setTrajectoriesVisible(trajectoriesToggle.checked);
+  };
+
+  const idleWindow = window as Window & {
+    requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;
+  };
+  if (idleWindow.requestIdleCallback) {
+    idleWindow.requestIdleCallback(initializePopulations, { timeout: 1800 });
+  } else {
+    window.setTimeout(initializePopulations, 120);
+  }
+}).catch((error: unknown) => {
+  console.error("Extended Solar System populations could not be loaded.", error);
+  if (populationSummary) populationSummary.textContent = "Extended object catalogue unavailable; core planets remain interactive.";
 });
 
 // -----------------------------------------------------------------------------
@@ -1654,6 +1750,12 @@ window.addEventListener("keydown", (event: KeyboardEvent) => {
 // -----------------------------------------------------------------------------
 
 const clock = new THREE.Clock();
+let frameCounter = 0;
+let smoothedFrameTime = 16.7;
+let lastQualityAdjustment = performance.now();
+let latestFrameRate = 60;
+let lodUpdateCount = 0;
+let nearestPlanetDistance = Number.POSITIVE_INFINITY;
 let simulationPaused = false;
 let simulationSpeedMultiplier = 1;
 let simulationTime = 0;
@@ -1675,17 +1777,17 @@ simulationSpeed.addEventListener("change", () => {
 stepBackButton.addEventListener("click", () => {
   simulationTime = adjustSimulationTime(simulationTime, -10);
   applySimulationTime();
-  extendedSystem.update(0, simulationTime);
+  extendedSystem?.update(0, simulationTime);
   updateSimulationControls();
 });
 stepForwardButton.addEventListener("click", () => {
   simulationTime = adjustSimulationTime(simulationTime, 10);
   applySimulationTime();
-  extendedSystem.update(0, simulationTime);
+  extendedSystem?.update(0, simulationTime);
   updateSimulationControls();
 });
 orbitPathsToggle.addEventListener("change", () => {
-  extendedSystem.setOrbitPathsVisible(orbitPathsToggle.checked);
+  extendedSystem?.setOrbitPathsVisible(orbitPathsToggle.checked);
   for (const planet of orbitingPlanets) planet.orbitPath.visible = orbitPathsToggle.checked;
 });
 
@@ -1708,7 +1810,61 @@ function applySimulationTime(): void {
   }
 }
 trajectoriesToggle.addEventListener("change", () => {
-  extendedSystem.setTrajectoriesVisible(trajectoriesToggle.checked);
+  extendedSystem?.setTrajectoriesVisible(trajectoriesToggle.checked);
+});
+
+interface SolarSystemPerformanceSnapshot {
+  fps: number;
+  averageFrameMs: number;
+  pixelRatio: number;
+  renderCalls: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+  programs: number;
+  extendedCatalogueReady: boolean;
+  adaptiveRenderScale: number;
+  cinematicEnabled: boolean;
+  planetLodLevels: number[];
+  cameraDistance: number;
+  frameCounter: number;
+  lodUpdateCount: number;
+  nearestPlanetDistance: number;
+  trackedObjectCenterOffset: { x: number; y: number } | null;
+}
+
+const trackedObjectScreenPosition = new THREE.Vector3();
+Object.defineProperty(window, "__solarSystemPerformance", {
+  configurable: false,
+  enumerable: false,
+  get: (): SolarSystemPerformanceSnapshot => ({
+    fps: Number(latestFrameRate.toFixed(1)),
+    averageFrameMs: Number(smoothedFrameTime.toFixed(2)),
+    pixelRatio: Number(renderer.getPixelRatio().toFixed(2)),
+    renderCalls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+    geometries: renderer.info.memory.geometries,
+    textures: renderer.info.memory.textures,
+    programs: renderer.info.programs?.length ?? 0,
+    extendedCatalogueReady: extendedSystem !== null,
+    adaptiveRenderScale,
+    cinematicEnabled: cinematicSpace !== null,
+    planetLodLevels: planetLodEntries.map((entry) => entry.level),
+    cameraDistance: Number(camera.position.distanceTo(controls.target).toFixed(2)),
+    frameCounter,
+    lodUpdateCount,
+    nearestPlanetDistance: Number(nearestPlanetDistance.toFixed(2)),
+    trackedObjectCenterOffset: (() => {
+      if (!isTrackingSelectedObject || !selectedSearchObject) return null;
+      selectedSearchObject.object.getWorldPosition(trackedObjectScreenPosition);
+      trackedObjectScreenPosition.project(camera);
+      const rect = renderer.domElement.getBoundingClientRect();
+      return {
+        x: Number((trackedObjectScreenPosition.x * rect.width / 2).toFixed(2)),
+        y: Number((-trackedObjectScreenPosition.y * rect.height / 2).toFixed(2)),
+      };
+    })(),
+  }),
 });
 
 function animate(): void {
@@ -1717,6 +1873,10 @@ function animate(): void {
     return;
   }
   const realDelta = Math.min(clock.getDelta(), 0.04);
+  const frameMilliseconds = realDelta * 1000;
+  smoothedFrameTime += (frameMilliseconds - smoothedFrameTime) * 0.08;
+  latestFrameRate = 1000 / Math.max(smoothedFrameTime, 1);
+  frameCounter += 1;
   const delta = simulationPaused ? 0 : realDelta * simulationSpeedMultiplier;
   simulationTime += delta;
   if (delta > 0) simulationTimeLabel.textContent = formatSimulationTime(simulationTime);
@@ -1782,38 +1942,12 @@ function animate(): void {
 
   }
 
-  extendedSystem.update(delta, elapsedTime);
+  extendedSystem?.update(delta, elapsedTime);
 
-  // Unequal brightness, gentle shimmer, and occasional sharp stellar pulses.
-  const starColors = starField.geometry.getAttribute("color") as THREE.BufferAttribute;
-  const glowColors = starGlowField.geometry.getAttribute("color") as THREE.BufferAttribute;
-
-  for (let i = 0; i < STAR_COUNT; i += 1) {
-    const wave = (Math.sin(elapsedTime * starPulseFrequency[i]! + starPulsePhase[i]!) + 1) * 0.5;
-    const strength = starPulseStrength[i]!;
-    const pulse = strength > 0.55
-      ? 0.2 + Math.pow(wave, 12) * (1.15 + strength * 0.45)
-      : 0.82 + (wave - 0.5) * strength * 0.72;
-
-    const r = starBaseColors[i * 3]! * pulse;
-    const g = starBaseColors[i * 3 + 1]! * pulse;
-    const b = starBaseColors[i * 3 + 2]! * pulse;
-    starColors.setXYZ(i, r, g, b);
-
-    const glowIndex = starGlowIndexByStar[i]!;
-    if (glowIndex >= 0) {
-      const glowPulse = pulse * 1.4;
-      glowColors.setXYZ(
-        glowIndex,
-        starBaseColors[i * 3]! * glowPulse,
-        starBaseColors[i * 3 + 1]! * glowPulse,
-        starBaseColors[i * 3 + 2]! * glowPulse,
-      );
-    }
-  }
-
-  starColors.needsUpdate = true;
-  glowColors.needsUpdate = true;
+  // Star shimmer is evaluated per vertex on the GPU. This avoids rewriting
+  // 4,200 RGB values plus the glow subset every animation frame.
+  starPulseUniforms.time.value = elapsedTime;
+  starGlowPulseUniforms.time.value = elapsedTime;
 
   // Stars move temporarily while held, then return to their exact generated coordinates.
   for (let i = starReturnStates.length - 1; i >= 0; i -= 1) {
@@ -1856,6 +1990,25 @@ function animate(): void {
     }
   }
 
+  // Apply tracked-object motion to the camera transition endpoints BEFORE
+  // interpolating them. Applying it after lerp is lost on the next frame,
+  // because lerp rewrites camera/target from the original static endpoints.
+  if (isTrackingSelectedObject && selectedSearchObject) {
+    selectedSearchObject.object.getWorldPosition(currentTrackedPosition);
+    trackingMovement.subVectors(currentTrackedPosition, previousTrackedPosition);
+    previousTrackedPosition.copy(currentTrackedPosition);
+
+    if (cameraFocusTransition) {
+      cameraFocusTransition.startPosition.add(trackingMovement);
+      cameraFocusTransition.endPosition.add(trackingMovement);
+      cameraFocusTransition.startTarget.add(trackingMovement);
+      cameraFocusTransition.endTarget.add(trackingMovement);
+    } else {
+      camera.position.add(trackingMovement);
+      controls.target.add(trackingMovement);
+    }
+  }
+
   if (cameraFocusTransition) {
     const transition = cameraFocusTransition;
     transition.elapsed = Math.min(transition.elapsed + delta, transition.duration);
@@ -1868,15 +2021,43 @@ function animate(): void {
     if (progress >= 1) cameraFocusTransition = null;
   }
 
-  if (isTrackingSelectedObject && selectedSearchObject) {
-    selectedSearchObject.object.getWorldPosition(currentTrackedPosition);
-    trackingMovement.subVectors(currentTrackedPosition, previousTrackedPosition);
-    camera.position.add(trackingMovement);
-    controls.target.add(trackingMovement);
-    previousTrackedPosition.copy(currentTrackedPosition);
+  controls.update();
+
+  // Update planet mesh tessellation at a low cadence to avoid per-frame LOD work.
+  if (frameCounter % 12 === 0) {
+    lodUpdateCount += 1;
+    nearestPlanetDistance = Number.POSITIVE_INFINITY;
+    for (const entry of planetLodEntries) {
+      entry.mesh.getWorldPosition(currentTrackedPosition);
+      const distance = camera.position.distanceTo(currentTrackedPosition);
+      nearestPlanetDistance = Math.min(nearestPlanetDistance, distance);
+      const nextLevel = distance < 18 ? 3 : distance < 55 ? 2 : distance < 145 ? 1 : 0;
+      if (nextLevel !== entry.level) {
+        entry.mesh.geometry = entry.geometries[nextLevel]!;
+        entry.level = nextLevel;
+      }
+    }
   }
 
-  controls.update();
+  // Adaptive internal resolution responds to sustained GPU/CPU frame pressure.
+  // Hysteresis and a cooldown prevent rapid quality oscillation.
+  const now = performance.now();
+  if (frameCounter > 90 && now - lastQualityAdjustment > 2500) {
+    const previousScale = adaptiveRenderScale;
+    if (smoothedFrameTime > 23 && adaptiveRenderScale > 0.85) {
+      adaptiveRenderScale = Math.max(0.85, adaptiveRenderScale - 0.05);
+    } else if (smoothedFrameTime < 15 && adaptiveRenderScale < 1) {
+      adaptiveRenderScale = Math.min(1, adaptiveRenderScale + 0.05);
+    }
+    if (adaptiveRenderScale !== previousScale) {
+      const pixelRatio = basePixelRatio * adaptiveRenderScale;
+      renderer.setPixelRatio(pixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      cinematicSpace?.resize(window.innerWidth, window.innerHeight, pixelRatio);
+      lastQualityAdjustment = now;
+    }
+  }
+
   updateSelectedObjectTelemetry();
   if (cinematicSpace) {
     cinematicSpace.update(elapsedTime);
@@ -1893,8 +2074,7 @@ function animate(): void {
 function onResize(): void {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  const compact = window.matchMedia("(max-width: 760px)").matches;
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, compact ? 1.25 : 1.75);
+  const pixelRatio = basePixelRatio * adaptiveRenderScale;
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   cinematicSpace?.resize(window.innerWidth, window.innerHeight, pixelRatio);

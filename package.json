@@ -17,6 +17,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@types/three": "^0.181.0",
+    "terser": "^5.51.4",
     "typescript": "~5.9.3",
     "vite": "^7.1.7"
   }

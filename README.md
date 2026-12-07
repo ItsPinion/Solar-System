@@ -74,7 +74,9 @@ Open the local URL printed by Vite.
 
 ## Architecture
 
-The cinematic post-processing pipeline (bloom and color grading) is loaded as a separate chunk after the core scene starts. The scene renders immediately with the standard renderer while those optional effects download. If the effects chunk fails, the simulation continues without post-processing.
+The production build separates the application entry point, Three.js core, Three.js renderer utilities, extended populations, and cinematic effects. The extended populations and cinematic post-processing (bloom and color grading) are loaded asynchronously after the core scene starts. The scene renders immediately; if optional effects fail, the simulation continues with the standard renderer. The build uses Three.js's pre-minified ESM distribution and Terser compression, and keeps each emitted JavaScript chunk below Vite's default 500 kB warning threshold.
+
+Rendering performance is managed with GPU-side star twinkling shaders, distance-based planet sphere tessellation, frustum culling for bounded particle fields and asteroid instances, and adaptive internal resolution. Lower-capability devices use a lower pixel-ratio ceiling while retaining cinematic post-processing. The read-only `window.__solarSystemPerformance` diagnostic snapshot exposes frame rate, smoothed frame time, pixel ratio, draw calls, triangles, geometry/texture/program counts, LOD levels, and extended-catalogue readiness for browser profiling. Three.js reports resource counts rather than actual allocated VRAM bytes; browser tooling is required for hardware-specific GPU-memory measurements.
 
 ```text
 .
@@ -84,9 +86,9 @@ The cinematic post-processing pipeline (bloom and color grading) is loaded as a 
 │       └── release.yml     # Verify and publish v* GitHub releases
 ├── src/
 │   ├── main.ts             # Scene setup, interaction, and simulation loop
-│   ├── populations.ts      # Moons, asteroids, comets, spacecraft, and layers
-│   ├── surfaces.ts         # Procedural surface and atmospheric materials
-│   ├── cinematic.ts        # Lazily loaded space environment and rendering effects
+│   ├── populations.ts      # Lazily loaded moons, asteroids, comets, spacecraft, and layers
+│   ├── surfaces.ts         # Procedural surface and atmosphere shaders
+│   └── cinematic.ts        # Lazily loaded space environment and rendering effects
 │   ├── core.js             # Pure catalogue and simulation-time utilities
 │   └── core.d.ts           # TypeScript declarations for core utilities
 ├── tests/
@@ -96,7 +98,7 @@ The cinematic post-processing pipeline (bloom and color grading) is loaded as a 
 └── package-lock.json
 ```
 
-The scene is rendered with Three.js. `main.ts` coordinates camera controls, selection, simulation time, and the render loop. `populations.ts` owns extended object groups and their animation. Small deterministic helpers live in `core.js` so they can be tested directly with Node's built-in test runner.
+The scene is rendered with Three.js. `main.ts` coordinates camera controls, selection, simulation time, adaptive quality, and the render loop. `populations.ts` owns asynchronously initialized extended object groups and their animation. `surfaces.ts` contains procedural surface shaders. Small deterministic helpers live in `core.js` so they can be tested directly with Node's built-in test runner.
 
 ## Testing and continuous integration
 
