@@ -62,8 +62,8 @@ jobs:
       - name: Verify release archive contents
         run: |
           test -s "solar-system-${GITHUB_REF_NAME}-dist.tar.gz"
-          tar -tzf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" | grep -q '^index.html$'
-          tar -tzf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" | grep -q '^assets/'
+          tar -tzf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" | grep -Eq '^\./?index.html$'
+          tar -tzf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" | grep -Eq '^\./?assets/'
 
       - name: Publish GitHub release
         env:
