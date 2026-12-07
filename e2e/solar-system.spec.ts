@@ -126,6 +126,45 @@ test("toggles orbital paths, trajectories and scene visibility layers", async ({
   await expect(page.locator("#layers-toggle")).toHaveAttribute("aria-expanded", "true");
 });
 
+test("keeps the desktop and mobile control zones separated", async ({ page, isMobile }) => {
+  await page.goto("/");
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  const bounds = async (selector: string) => page.locator(selector).evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
+  });
+  const intersects = (a: Awaited<ReturnType<typeof bounds>>, b: Awaited<ReturnType<typeof bounds>>) =>
+    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+  const header = await bounds(".topbar");
+  const search = await bounds("#search-panel");
+  const dock = await bounds(".simulation-panel");
+  const footer = await bounds(".bottombar");
+  expect(header.bottom).toBeLessThanOrEqual(search.top);
+  if (isMobile) {
+    expect(search.bottom).toBeLessThan(dock.top);
+    expect(dock.bottom).toBeLessThan(footer.top);
+  } else {
+    expect(search.right).toBeLessThan(dock.left);
+  }
+
+  await page.getByRole("searchbox", { name: "Search celestial objects" }).fill("Earth");
+  await page.getByRole("button", { name: "Earth, planet" }).click();
+  const info = await bounds("#object-info-panel");
+  expect(intersects(search, info)).toBe(false);
+  expect(intersects(dock, info)).toBe(false);
+
+  await page.getByRole("button", { name: "Help" }).click();
+  await expect(page.locator("#instruction-panel")).toBeVisible();
+  await expect(page.locator("#help-toggle")).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#instruction-panel")).toBeHidden();
+  await page.getByRole("button", { name: /Layers/ }).click();
+  await expect(page.locator("#layers-panel")).toBeVisible();
+  await expect(page.locator("#object-info-panel")).toBeHidden();
+  await expect(page.locator("#layers-toggle")).toHaveAttribute("aria-expanded", "true");
+});
+
 test("supports slash, space, Escape and reset keyboard shortcuts", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("/");

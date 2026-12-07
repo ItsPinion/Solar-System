@@ -22,6 +22,8 @@ const centerHint = document.querySelector<HTMLDivElement>("#center-hint");
 const resetButton = document.querySelector<HTMLButtonElement>("#reset-button");
 const layersToggle = document.querySelector<HTMLButtonElement>("#layers-toggle");
 const layersPanel = document.querySelector<HTMLElement>("#layers-panel");
+const helpToggle = document.querySelector<HTMLButtonElement>("#help-toggle");
+const instructionPanel = document.querySelector<HTMLElement>("#instruction-panel");
 const searchInput = document.querySelector<HTMLInputElement>("#object-search")!;
 const searchResults = document.querySelector<HTMLDivElement>("#search-results")!;
 const searchSummary = document.querySelector<HTMLParagraphElement>("#search-summary")!;
@@ -1206,6 +1208,12 @@ function focusCameraOnObject(entry: SearchResult): void {
 }
 
 function showObjectInfo(entry: SearchResult): void {
+  layersPanel?.classList.remove("is-open");
+  layersToggle?.setAttribute("aria-expanded", "false");
+  if (instructionPanel && helpToggle) {
+    instructionPanel.hidden = true;
+    helpToggle.setAttribute("aria-expanded", "false");
+  }
   setObjectTracking(false);
   selectedSearchObject = entry;
   objectTrackToggle.setAttribute("aria-pressed", "true");
@@ -1328,6 +1336,25 @@ if (populationSummary) {
 layersToggle.addEventListener("click", () => {
   const isOpen = layersPanel.classList.toggle("is-open");
   layersToggle.setAttribute("aria-expanded", String(isOpen));
+  if (isOpen) {
+    objectInfoPanel.hidden = true;
+    if (instructionPanel && helpToggle) {
+      instructionPanel.hidden = true;
+      helpToggle.setAttribute("aria-expanded", "false");
+    }
+  }
+});
+
+helpToggle?.addEventListener("click", () => {
+  if (!instructionPanel) return;
+  const isOpen = instructionPanel.hidden;
+  instructionPanel.hidden = !isOpen;
+  helpToggle.setAttribute("aria-expanded", String(isOpen));
+  if (isOpen) objectInfoPanel.hidden = true;
+  if (isOpen && layersPanel.classList.contains("is-open")) {
+    layersPanel.classList.remove("is-open");
+    layersToggle.setAttribute("aria-expanded", "false");
+  }
 });
 
 layersPanel.querySelectorAll<HTMLInputElement>("[data-layer]").forEach((control) => {
@@ -1723,6 +1750,10 @@ window.addEventListener("keydown", (event: KeyboardEvent) => {
       layersPanel.classList.remove("is-open");
       layersToggle.setAttribute("aria-expanded", "false");
       layersToggle.focus();
+    } else if (instructionPanel && !instructionPanel.hidden) {
+      instructionPanel.hidden = true;
+      helpToggle?.setAttribute("aria-expanded", "false");
+      helpToggle?.focus();
     } else if (!objectInfoPanel.hidden) {
       hideObjectInfo();
       searchInput.focus();
