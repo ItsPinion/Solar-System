@@ -2216,10 +2216,17 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 renderer.domElement.addEventListener("webglcontextlost", (event) => {
   event.preventDefault();
-  showAppError("Graphics context lost. Refresh the page to restore the simulation.");
+  showAppError("Graphics context lost. Waiting for the browser to restore the 3D renderer…");
 });
 renderer.domElement.addEventListener("webglcontextrestored", () => {
-  showAppError("Graphics context restored. Refresh to restart the simulation.");
+  // Three.js restores its WebGL state and re-uploads managed resources before
+  // this listener runs. The animation loop keeps scheduling frames while the
+  // context is lost, so rendering can resume without rebuilding the scene.
+  clock.getDelta();
+  hasFatalAppError = false;
+  appState?.classList.remove("is-error");
+  appState?.classList.add("is-hidden");
+  refreshIdleStatus();
 });
 
 document.addEventListener("visibilitychange", () => {

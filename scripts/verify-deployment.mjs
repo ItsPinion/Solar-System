@@ -29,8 +29,8 @@ if (!response?.ok) throw new Error(`Production homepage did not return HTTP 200 
 if (!response.headers.get("x-vercel-id")) throw new Error("Response did not include x-vercel-id; expected the request to pass through Vercel CDN");
 if (!response.headers.get("content-type")?.includes("text/html")) throw new Error(`Expected HTML content type, received ${response.headers.get("content-type")}`);
 const html = await response.text();
-if (!html.includes("Interactive 3D Model") || !html.includes("/assets/")) {
-  throw new Error("Production HTML is missing the expected application title or built assets");
+if (!/<title>\s*Solar System\b/i.test(html) || !/\/(?:assets)\/[^"\s]+\.(?:js|css)/i.test(html)) {
+  throw new Error("Production HTML is missing the Solar System title or built assets");
 }
 const missing = requiredHeaders.filter((name) => !response.headers.get(name));
 if (missing.length) throw new Error(`Missing security headers: ${missing.join(", ")}`);

@@ -93,7 +93,7 @@ The interactive scene requires **WebGL 2**. The supported browser policy targets
 
 A device must have WebGL 2 enabled and enough available GPU memory to create the scene. Hardware acceleration is recommended. Browser vendors, operating-system graphics drivers, power-saving modes, remote desktop sessions, and embedded/in-app browsers can affect WebGL availability.
 
-The automated browser suite currently validates desktop Chromium and a Pixel 7-sized mobile Chromium emulation. Firefox and Safari are support targets, not browsers currently covered by automated CI. If WebGL 2 cannot be initialized, the application presents a recovery screen with browser and graphics troubleshooting steps instead of leaving users with a blank scene.
+The automated browser suite covers desktop Chromium, Firefox and WebKit, plus Pixel 7-sized Android Chromium and iPhone 13-sized iOS WebKit emulation. These are browser-engine and responsive-layout checks, not a substitute for testing the latest two stable browser releases on physical devices. If WebGL 2 cannot be initialized, the application presents a recovery screen with browser and graphics troubleshooting steps instead of leaving users with a blank scene. If a running WebGL context is lost and the browser restores it, the render loop resumes without requiring a page reload.
 
 ## Architecture
 
@@ -127,18 +127,18 @@ The scene is rendered with Three.js. `main.ts` coordinates camera controls, sele
 
 Performance depends on the browser, GPU, driver, display resolution, and the number of visible scene layers. The renderer caps device pixel ratio more aggressively on compact or lower-capability devices and adjusts internal render resolution under load. Frustum culling, distance-based planet detail, GPU-side star animation, and bounded particle fields reduce unnecessary rendering work.
 
-The current automated verification environment covers desktop Chromium and Pixel 7-sized mobile Chromium emulation. CI launches Chromium with SwiftShader software WebGL for reproducible graphics tests; this confirms rendering-path compatibility but is **not a physical-device GPU benchmark**. A desktop Playwright soak test runs for 60 seconds and checks that geometry, texture, and shader-program counts remain stable. The project does not claim a universal FPS target or a tested list of physical GPUs. For a meaningful device-specific measurement, use the in-app `window.__solarSystemPerformance` diagnostics on the target hardware.
+The automated verification environment covers desktop Chromium, Firefox and WebKit, Pixel 7-sized Android Chromium emulation, and iPhone 13-sized iOS WebKit emulation. Chromium uses SwiftShader software WebGL for reproducible CI graphics tests; this confirms rendering-path compatibility but is **not a physical-device GPU benchmark**. A desktop Chromium soak test runs for 60 seconds and checks that geometry, texture, and shader-program counts remain stable. The suite also runs axe-core checks for WCAG 2.1 A/AA rules. Automated accessibility checks do not replace manual keyboard, screen-reader, and assistive-technology testing. The project does not claim a universal FPS target or a tested list of physical GPUs. For a meaningful device-specific measurement, use the in-app `window.__solarSystemPerformance` diagnostics on the target hardware.
 
 ## Testing and continuous integration
 
-Tests use Node.js's built-in `node:test` runner; no separate test framework is required. The suite covers:
+Unit tests use Node.js's built-in `node:test` runner, while browser integration tests use Playwright and axe-core. The unit suite covers:
 
 - Search normalization, including case and diacritics.
 - Name/category matching, ranking, result limits, and invalid limits.
 - Simulation-time formatting and boundary handling.
 - Forward/backward time adjustments and invalid input handling.
 
-GitHub Actions runs unit tests, a production build, `npm audit --audit-level=high`, and the Playwright Chromium suite on pull requests and pushes to `main`. Chromium is installed explicitly with `npx playwright install --with-deps chromium`. On pushes to `main`, a separate job verifies the live Vercel production site and runs the same browser suite against the deployed URL. Playwright reports are retained as workflow artifacts.
+GitHub Actions runs unit tests, a production build, `npm audit --audit-level=high`, and Playwright suites on pull requests and pushes to `main`. CI installs Chromium, Firefox, and WebKit with their system dependencies. The browser matrix covers desktop Chromium/Firefox/WebKit and mobile Chromium/WebKit emulation; Chromium also runs a 60-second resource-stability soak test and an actual WebGL context-loss/restore integration test. axe-core checks the rendered UI against WCAG 2.1 A/AA rules. On pushes to `main`, a separate job verifies the live Vercel production site and then runs the browser suite against the deployed URL. Playwright reports are retained as workflow artifacts.
 
 Dependabot checks npm dependencies and GitHub Actions weekly and groups compatible update pull requests. The CI audit blocks high- and critical-severity dependency advisories.
 
@@ -146,7 +146,7 @@ Dependabot checks npm dependencies and GitHub Actions weekly and groups compatib
 
 The repository is connected to Vercel. Git integration provides preview deployments for branches and production deployments from `main`. `vercel.json` configures a restrictive Content Security Policy and standard browser security headers. The HTML entry point is revalidated on each request; fingerprinted `/assets/` files are cached for one year with `immutable`.
 
-After a push to `main`, GitHub Actions polls the actual production URL, checks the security and cache headers, fetches the built JavaScript and CSS assets, and confirms that the CDN responds. It then executes the Playwright desktop and mobile Chromium suite against production—not only the local Vite server. Run the same deployment checks manually with `npm run verify:deployment -- https://your-production-domain`.
+After a push to `main`, GitHub Actions polls the actual production URL, checks the security and cache headers, fetches the fingerprinted JavaScript and CSS assets, and confirms that the CDN responds. It then executes the Playwright desktop and mobile browser matrix against production—not only the local Vite server. The smoke test validates the stable Solar System page title rather than an outdated literal title string. Run the same deployment checks manually with `npm run verify:deployment -- https://your-production-domain`.
 
 ## Release
 
@@ -159,7 +159,7 @@ git tag -a v1.1.0 -m "Solar System v1.1.0"
 git push origin v1.1.0
 ```
 
-The tag-triggered workflow verifies that the package version matches the tag, audits dependencies, runs unit and Chromium browser tests, builds the production bundle, checks the contents of the downloadable `.tar.gz` archive, and creates the GitHub Release with generated notes. A release tag should point to the same commit already deployed from `main`; Vercel production deployments are driven by pushes to that branch.
+The tag-triggered workflow verifies that the package version matches the tag, audits dependencies, runs unit and cross-browser Playwright tests, builds the production bundle, checks the contents of the downloadable `.tar.gz` archive, and creates the GitHub Release with generated notes. A release tag should point to the same commit already deployed from `main`; Vercel production deployments are driven by pushes to that branch.
 
 ## Scope and scientific limitations
 

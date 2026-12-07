@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 
 
@@ -43,7 +44,7 @@ test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   await expect(page.locator("#app-state")).toHaveClass(/is-hidden/, { timeout: 20_000 });
   await expect(page.locator("#search-count")).toContainText("OBJECTS");
   const webgl = await page.locator("#scene-canvas").evaluate((canvas: HTMLCanvasElement) => {
-    const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    const context = canvas.getContext("webgl2");
     return { contextCreated: Boolean(context), width: context?.drawingBufferWidth ?? 0, height: context?.drawingBufferHeight ?? 0 };
   });
   expect(webgl.contextCreated).toBe(true);
@@ -241,7 +242,7 @@ test("supports slash, space, Escape and reset keyboard shortcuts", async ({ page
 });
 
 test("handles touch input on a mobile viewport without runtime errors", async ({ page, isMobile }) => {
-  test.skip(!isMobile, "Touch interaction is covered by the mobile Chromium project.");
+  test.skip(!isMobile, "Touch interaction is covered by mobile browser projects.");
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
@@ -271,8 +272,8 @@ test("continues rendering when optional cinematic resources fail to load", async
 });
 
 
-test("keeps WebGL geometry and texture counts stable during a 60-second session", async ({ page, isMobile }) => {
-  test.skip(isMobile, "The soak benchmark runs once on desktop to keep CI duration bounded.");
+test("keeps WebGL geometry and texture counts stable during a 60-second session", async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile || testInfo.project.name !== "chromium", "The soak benchmark runs once on desktop Chromium to keep CI duration bounded.");
   await page.goto("/");
   await page.waitForFunction(() => {
     const diagnostics = (window as Window & { __solarSystemPerformance?: { extendedCatalogueReady: boolean } }).__solarSystemPerformance;
@@ -315,7 +316,7 @@ test("keeps WebGL geometry and texture counts stable during a 60-second session"
   expect(final.pixelRatio).toBeLessThanOrEqual(1.75);
 });
 
-test("reports WebGL context loss through the application status UI", async ({ page }) => {
+test("recovers the application UI after a WebGL context is restored", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
   await page.locator("#scene-canvas").evaluate((canvas: HTMLCanvasElement) => {
@@ -324,4 +325,67 @@ test("reports WebGL context loss through the application status UI", async ({ pa
   await expect(page.locator("#app-state")).not.toHaveClass(/is-hidden/);
   await expect(page.locator("#app-state-message")).toContainText("Graphics context lost");
   await expect(page.locator("#status-label")).toHaveText("RENDER ERROR");
+
+  await page.locator("#scene-canvas").evaluate((canvas: HTMLCanvasElement) => {
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+  });
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  await expect(page.locator("#app-state")).not.toHaveClass(/is-error/);
+  await expect(page.locator("#status-label")).not.toHaveText("RENDER ERROR");
+});
+
+
+test("restores a real WebGL context without requiring a page reload", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "The deterministic context-loss integration test runs on Chromium.");
+  await page.goto("/");
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  const previousFrame = await page.evaluate(() => {
+    const diagnostics = (window as Window & { __solarSystemPerformance?: { frameCounter: number } }).__solarSystemPerformance;
+    return diagnostics?.frameCounter ?? 0;
+  });
+  const supported = await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("#scene-canvas")!;
+    const context = canvas.getContext("webgl2");
+    const extension = context?.getExtension("WEBGL_lose_context");
+    if (!extension) return false;
+    (window as Window & { __webglLossExtension?: WEBGL_lose_context }).__webglLossExtension = extension;
+    extension.loseContext();
+    return true;
+  });
+  test.skip(!supported, "The browser does not expose WEBGL_lose_context.");
+  await expect(page.locator("#app-state-message")).toContainText("Graphics context lost");
+  await page.evaluate(() => {
+    (window as Window & { __webglLossExtension?: WEBGL_lose_context }).__webglLossExtension?.restoreContext();
+  });
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/, { timeout: 15_000 });
+  await expect(page.locator("#status-label")).not.toHaveText("RENDER ERROR");
+  await page.waitForFunction((previous) => {
+    const diagnostics = (window as Window & { __solarSystemPerformance?: { frameCounter: number } }).__solarSystemPerformance;
+    return (diagnostics?.frameCounter ?? 0) > previous + 3;
+  }, previousFrame, { timeout: 15_000 });
+});
+
+test("exposes accessible landmarks, labelled controls and keyboard focus", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main controls" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search celestial objects" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await page.keyboard.press("Tab");
+  const focused = await page.evaluate(() => document.activeElement?.tagName.toLowerCase());
+  expect(focused).not.toBe("body");
+  const unnamedButtons = await page.locator("button").evaluateAll((buttons) =>
+    buttons.filter((button) => !button.textContent?.trim() && !button.getAttribute("aria-label") && !button.getAttribute("title")).length,
+  );
+  expect(unnamedButtons).toBe(0);
+});
+
+
+test("has no automated WCAG 2.1 A/AA accessibility violations", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(accessibility.violations).toEqual([]);
 });
