@@ -4,9 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#030711" />
-    <meta name="description" content="An interactive Three.js solar system with planets, dwarf planets, moons, small-body populations, comets and spacecraft." />
-    <link rel="icon" href="data:," />
-    <title>Solar System — Interactive 3D Model</title>
+    <meta name="description" content="Explore an interactive, cinematic 3D model of the Solar System, including planets, dwarf planets, moons, comets, small bodies and spacecraft." />
+    <meta name="application-name" content="Solar System Explorer" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Solar System Explorer" />
+    <meta property="og:title" content="Solar System — Interactive 3D Explorer" />
+    <meta property="og:description" content="Explore planets, moons, comets, small-body populations and spacecraft in an interactive 3D solar-system model." />
+    <meta property="og:url" content="https://solar-system-itspinions-projects.vercel.app/" />
+    <meta property="og:image" content="https://solar-system-itspinions-projects.vercel.app/social-preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Solar System Explorer: a dark star field with the Sun, planets and orbital paths." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Solar System — Interactive 3D Explorer" />
+    <meta name="twitter:description" content="Explore an interactive 3D model of our Solar System." />
+    <meta name="twitter:image" content="https://solar-system-itspinions-projects.vercel.app/social-preview.png" />
+    <link rel="canonical" href="https://solar-system-itspinions-projects.vercel.app/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Solar System — Interactive 3D Explorer</title>
   </head>
   <body>
     <main id="app">
@@ -15,6 +30,15 @@
         <span class="app-state-indicator"></span>
         <span id="app-state-message">Preparing the solar system…</span>
       </div>
+      <section id="webgl-fallback" class="webgl-fallback" aria-labelledby="webgl-fallback-title" hidden>
+        <div class="fallback-mark" aria-hidden="true">◎</div>
+        <p class="panel-kicker">GRAPHICS REQUIREMENT</p>
+        <h2 id="webgl-fallback-title">3D rendering is unavailable</h2>
+        <p>This browser could not create a WebGL 2 graphics context, which the interactive scene needs to render.</p>
+        <div class="fallback-help"><strong>Try these steps</strong><ul><li>Use a current version of Chrome, Edge, Firefox or Safari.</li><li>Enable hardware acceleration in your browser settings.</li><li>Update your graphics driver, then restart the browser.</li><li>Try another browser or device with WebGL 2 support.</li></ul></div>
+        <a class="fallback-action" href="/">Reload application</a>
+        <a class="fallback-link" href="https://get.webgl.org/webgl2/">Check WebGL 2 support</a>
+      </section>
       <p id="keyboard-help" class="visually-hidden">Keyboard: press slash to focus object search, Escape to close panels, Space to pause or resume, and R to reset the scene.</p>
 
       <header class="topbar">

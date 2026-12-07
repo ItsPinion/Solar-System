@@ -1,5 +1,34 @@
 import { expect, test } from "@playwright/test";
 
+
+
+test("provides a favicon and complete social sharing metadata", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/favicon.svg");
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /Solar System/);
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /social-preview\.png$/);
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
+  const preview = await page.request.get("/social-preview.png");
+  expect(preview.ok()).toBe(true);
+  const favicon = await page.request.get("/favicon.svg");
+  expect(favicon.ok()).toBe(true);
+});
+
+test("shows a dedicated recovery screen when WebGL 2 is unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type: string, options?: unknown) {
+      if (type === "webgl2" || type === "webgl" || type === "experimental-webgl") return null;
+      return originalGetContext.call(this, type as any, options as any);
+    } as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await page.goto("/");
+  await expect(page.locator("#webgl-fallback")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "3D rendering is unavailable" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Check WebGL 2 support" })).toHaveAttribute("href", "https://get.webgl.org/webgl2/");
+  await expect(page.locator("#status-label")).toHaveText("WEBGL UNAVAILABLE");
+});
+
 test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   const pageErrors: string[] = [];
   const shaderErrors: string[] = [];
@@ -100,8 +129,8 @@ test("shows live object telemetry and follows the selected object until manual c
   const info = page.locator("#object-info-details");
   await expect(info).toContainText("RENDERED MODEL RADIUS");
   await expect(info).toContainText("MODEL DISTANCE FROM SUN");
-  await expect(info).toContainText("WORLD POSITION · LIVE");
-  await expect(info).toContainText("VELOCITY · LIVE");
+  await expect(info).toContainText("MODEL WORLD POSITION");
+  await expect(info).toContainText("MODEL VELOCITY");
   await expect(page.locator("#object-track-toggle")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#object-track-toggle")).toContainText("Camera follow: ON");
 

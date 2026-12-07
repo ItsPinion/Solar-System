@@ -7,6 +7,16 @@ An interactive, cinematic 3D solar-system explorer built with **Three.js**, **Ty
 
 **Live demo:** https://solar-system-itspinions-projects.vercel.app
 
+[![Solar System Explorer preview](docs/solar-system-overview.png)](https://solar-system-itspinions-projects.vercel.app)
+
+*Application screenshot.*
+
+### Short demonstration
+
+![Solar System Explorer animated walkthrough](docs/solar-system-demo.gif)
+
+The animated walkthrough shows the scene running and an object being selected from the catalogue. [Watch the short MP4 demonstration](docs/solar-system-demo.mp4).
+
 ## Features
 
 ### Explore the solar system
@@ -32,7 +42,8 @@ An interactive, cinematic 3D solar-system explorer built with **Three.js**, **Ty
 ### Responsive and accessible controls
 - Touch-friendly controls, pinch-to-zoom, mobile-safe-area spacing, and compact-device rendering settings.
 - Keyboard shortcuts, visible focus indicators, accessible control labels, and reduced-motion support.
-- Startup loading feedback and clear messages for WebGL initialization, runtime, and graphics-context errors.
+- Startup loading feedback, a dedicated WebGL-unavailable recovery screen, and clear messages for runtime and graphics-context errors.
+- Favicon, Open Graph metadata, and a large social-preview image for link sharing.
 
 ## Keyboard shortcuts
 
@@ -72,6 +83,18 @@ Open the local URL printed by Vite.
 | `npm run build` | Type-check and create the production bundle |
 | `npm run preview` | Preview the production build locally |
 
+## Browser support
+
+The interactive scene requires **WebGL 2**. The supported browser policy targets the latest two stable major releases of:
+
+- Google Chrome and Microsoft Edge on desktop.
+- Mozilla Firefox on desktop.
+- Safari 17 or newer on macOS and iOS.
+
+A device must have WebGL 2 enabled and enough available GPU memory to create the scene. Hardware acceleration is recommended. Browser vendors, operating-system graphics drivers, power-saving modes, remote desktop sessions, and embedded/in-app browsers can affect WebGL availability.
+
+The automated browser suite currently validates desktop Chromium and a Pixel 7-sized mobile Chromium emulation. Firefox and Safari are support targets, not browsers currently covered by automated CI. If WebGL 2 cannot be initialized, the application presents a recovery screen with browser and graphics troubleshooting steps instead of leaving users with a blank scene.
+
 ## Architecture
 
 The production build separates the application entry point, Three.js core, Three.js renderer utilities, extended populations, and cinematic effects. The extended populations and cinematic post-processing (bloom and color grading) are loaded asynchronously after the core scene starts. The scene renders immediately; if optional effects fail, the simulation continues with the standard renderer. The build uses Three.js's pre-minified ESM distribution and Terser compression, and keeps each emitted JavaScript chunk below Vite's default 500 kB warning threshold.
@@ -99,6 +122,12 @@ Rendering performance is managed with GPU-side star twinkling shaders, distance-
 ```
 
 The scene is rendered with Three.js. `main.ts` coordinates camera controls, selection, simulation time, adaptive quality, and the render loop. `populations.ts` owns asynchronously initialized extended object groups and their animation. `surfaces.ts` contains procedural surface shaders. Small deterministic helpers live in `core.js` so they can be tested directly with Node's built-in test runner.
+
+## Performance and verification
+
+Performance depends on the browser, GPU, driver, display resolution, and the number of visible scene layers. The renderer caps device pixel ratio more aggressively on compact or lower-capability devices and adjusts internal render resolution under load. Frustum culling, distance-based planet detail, GPU-side star animation, and bounded particle fields reduce unnecessary rendering work.
+
+The current automated verification environment covers desktop Chromium and Pixel 7-sized mobile Chromium emulation. CI launches Chromium with SwiftShader software WebGL for reproducible graphics tests; this confirms rendering-path compatibility but is **not a physical-device GPU benchmark**. A desktop Playwright soak test runs for 60 seconds and checks that geometry, texture, and shader-program counts remain stable. The project does not claim a universal FPS target or a tested list of physical GPUs. For a meaningful device-specific measurement, use the in-app `window.__solarSystemPerformance` diagnostics on the target hardware.
 
 ## Testing and continuous integration
 
@@ -135,6 +164,8 @@ The tag-triggered workflow verifies that the package version matches the tag, au
 ## Scope and scientific limitations
 
 This project is an educational, cinematic visualization—not a precision ephemeris, orbital mechanics solver, or live astronomical catalogue. Orbital radii, speeds, object sizes, population distributions, and moonlet counts are illustrative. Generated particles represent populations rather than individually catalogued discoveries. The Oort cloud and heliosphere are compressed into a navigable scene scale. Model distances and coordinates are scene units, not real astronomical units.
+
+**Orbital spacing and body sizes are not drawn to one common physical scale.** Distances are compressed so that the system remains explorable in a single scene, and individual bodies are enlarged where needed to remain visible. Orbit paths are explanatory visual guides, not precision trajectories. Published reference values in the object inspector are separate from the live model telemetry; the simulation does not calculate real-time planetary ephemerides. Do not use the scene for navigation, mission planning, observation scheduling, or scientific measurement.
 
 ## Contributing
 

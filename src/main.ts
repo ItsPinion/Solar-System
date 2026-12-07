@@ -17,6 +17,7 @@ const appRoot = document.querySelector<HTMLElement>("#app");
 const canvas = document.querySelector<HTMLCanvasElement>("#scene-canvas");
 const appState = document.querySelector<HTMLElement>("#app-state");
 const appStateMessage = document.querySelector<HTMLElement>("#app-state-message");
+const webglFallback = document.querySelector<HTMLElement>("#webgl-fallback");
 const statusLabel = document.querySelector<HTMLSpanElement>("#status-label");
 const statusDot = document.querySelector<HTMLSpanElement>("#status-dot");
 const centerHint = document.querySelector<HTMLDivElement>("#center-hint");
@@ -80,11 +81,11 @@ try {
     stencil: false,
   });
 } catch (error) {
-  if (appState && appStateMessage) {
-    appState.classList.add("is-error");
-    appStateMessage.textContent = "WebGL is unavailable. Enable hardware acceleration or try another browser.";
-  }
+  appRoot.classList.add("webgl-unavailable");
+  if (webglFallback) webglFallback.hidden = false;
+  if (appState) appState.classList.add("is-hidden");
   if (statusLabel) statusLabel.textContent = "WEBGL UNAVAILABLE";
+  console.error("WebGL 2 initialization failed:", error);
   throw error;
 }
 const reportedDeviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
