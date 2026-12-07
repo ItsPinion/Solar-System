@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { ExtendedSolarSystem } from "./populations";
+import { getAstronomyRecord } from "./astronomyFacts";
 import { adjustSimulationTime, findSearchMatches, formatSimulationTime, normalizeSearchText } from "./core.js";
 import {
   createAtmosphereMaterial,
@@ -37,6 +38,8 @@ const objectInfoCategory = document.querySelector<HTMLParagraphElement>("#object
 const objectInfoName = document.querySelector<HTMLHeadingElement>("#object-info-name")!;
 const objectInfoDescription = document.querySelector<HTMLParagraphElement>("#object-info-description")!;
 const objectInfoDetails = document.querySelector<HTMLDListElement>("#object-info-details")!;
+const objectInfoFacts = document.querySelector<HTMLDListElement>("#object-info-facts")!;
+const objectInfoSource = document.querySelector<HTMLAnchorElement>("#object-info-source")!;
 const objectInfoClose = document.querySelector<HTMLButtonElement>("#object-info-close")!;
 const objectTrackToggle = document.querySelector<HTMLButtonElement>("#object-track-toggle")!;
 const simulationToggle = document.querySelector<HTMLButtonElement>("#simulation-toggle")!;
@@ -1225,7 +1228,34 @@ function showObjectInfo(entry: SearchResult): void {
   setObjectTracking(true);
   objectInfoCategory.textContent = entry.category.toUpperCase();
   objectInfoName.textContent = entry.name;
-  objectInfoDescription.textContent = infoDescriptions[entry.category] ?? "A named object in the interactive Solar System model.";
+  const astronomyRecord = getAstronomyRecord(entry.name);
+  objectInfoDescription.textContent = astronomyRecord?.summary ?? infoDescriptions[entry.category] ?? "A named object in the interactive Solar System model.";
+  objectInfoFacts.replaceChildren();
+  if (astronomyRecord) {
+    for (const fact of astronomyRecord.facts) {
+      const term = document.createElement("dt");
+      term.textContent = fact.label;
+      const value = document.createElement("dd");
+      value.textContent = fact.value;
+      objectInfoFacts.append(term, value);
+    }
+    objectInfoSource.textContent = "Source: " + astronomyRecord.source + " · Published reference values ↗";
+    objectInfoSource.href = astronomyRecord.source === "NASA Science"
+      ? "https://science.nasa.gov/solar-system/planets/planet-sizes-and-locations-in-our-solar-system/"
+      : "https://nssdc.gsfc.nasa.gov/planetary/factsheet/";
+    objectInfoSource.hidden = false;
+    objectInfoSource.dataset.available = "true";
+  } else {
+    const term = document.createElement("dt");
+    term.textContent = "REFERENCE DATA";
+    const value = document.createElement("dd");
+    value.textContent = "Not yet available for this object";
+    objectInfoFacts.append(term, value);
+    objectInfoSource.textContent = "No real-world values are shown rather than inventing measurements.";
+    objectInfoSource.removeAttribute("href");
+    objectInfoSource.hidden = false;
+    objectInfoSource.dataset.available = "false";
+  }
   objectInfoDetails.replaceChildren();
   for (const key of Object.keys(liveInfoValues)) delete liveInfoValues[key];
   hasInfoPreviousPosition = false;
@@ -1238,11 +1268,11 @@ function showObjectInfo(entry: SearchResult): void {
 
   const bounds = new THREE.Box3().setFromObject(entry.object);
   const objectRadius = bounds.isEmpty() ? 0 : bounds.getBoundingSphere(new THREE.Sphere()).radius;
-  addInfoDetail("APPROX. MODEL RADIUS", `${objectRadius.toFixed(3)} scene units`);
-  addInfoDetail("MODEL DISTANCE FROM SUN · LIVE", "Calculating…", "distance");
-  addInfoDetail("WORLD POSITION · LIVE", "Calculating…", "position");
-  addInfoDetail("VELOCITY · LIVE", "Calculating…", "velocity");
-  addInfoDetail("SIMULATION CATEGORY", entry.category);
+  addInfoDetail("RENDERED MODEL RADIUS", objectRadius.toFixed(3) + " scene units");
+  addInfoDetail("MODEL DISTANCE FROM SUN", "Calculating…", "distance");
+  addInfoDetail("MODEL WORLD POSITION", "Calculating…", "position");
+  addInfoDetail("MODEL VELOCITY", "Calculating…", "velocity");
+  addInfoDetail("OBJECT TYPE", entry.category);
 
   const missionType = entry.object.userData.missionType;
   if (typeof missionType === "string" && missionType) {

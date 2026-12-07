@@ -86,7 +86,15 @@
             <button id="object-info-close" type="button" aria-label="Close object information">×</button>
           </div>
           <p id="object-info-description" class="object-info-description"></p>
-          <dl id="object-info-details" class="object-info-details"></dl>
+          <section class="info-section" aria-labelledby="real-world-heading">
+            <div class="info-section-heading"><span id="real-world-heading">REAL-WORLD REFERENCE</span><span class="info-source-tag">NASA DATA</span></div>
+            <dl id="object-info-facts" class="object-info-details"></dl>
+            <a id="object-info-source" class="object-info-source" href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/" target="_blank" rel="noreferrer">NASA Planetary Fact Sheet</a>
+          </section>
+          <section class="info-section simulation-info-section" aria-labelledby="simulation-data-heading">
+            <div class="info-section-heading"><span id="simulation-data-heading">LIVE SIMULATION</span><span class="info-source-tag">3D MODEL</span></div>
+            <dl id="object-info-details" class="object-info-details"></dl>
+          </section>
           <button id="object-track-toggle" class="object-track-toggle" type="button" aria-pressed="false">Track orbital movement</button>
           <p class="object-info-note">Live distances, coordinates and velocity use the simulation's compressed scene scale, not real astronomical units. Camera follow stops when you manually orbit or zoom.</p>
         </aside>

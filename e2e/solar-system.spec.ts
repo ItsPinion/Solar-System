@@ -51,6 +51,18 @@ test("quick-jump destinations populate the object catalogue search", async ({ pa
   await expect(page.getByRole("button", { name: "Mars, planet" })).toBeVisible();
 });
 
+test("shows published Earth facts separately from live simulation telemetry", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  await page.getByRole("searchbox", { name: "Search celestial objects" }).fill("Earth");
+  await page.getByRole("button", { name: "Earth, planet" }).click();
+  await expect(page.locator("#object-info-facts")).toContainText("12,756 km");
+  await expect(page.locator("#object-info-facts")).toContainText("149.6 million km");
+  await expect(page.locator("#object-info-facts")).toContainText("365.256 days");
+  await expect(page.locator("#object-info-details")).toContainText("MODEL DISTANCE FROM SUN");
+  await expect(page.locator("#object-info-source")).toHaveAttribute("href", /nssdc\.gsfc\.nasa\.gov/);
+});
+
 test("searches for Earth, selects it, shows information and focuses the camera", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
@@ -61,7 +73,12 @@ test("searches for Earth, selects it, shows information and focuses the camera",
   await expect(page.locator("#object-info-panel")).toBeVisible();
   await expect(page.locator("#object-info-name")).toHaveText("EARTH");
   await expect(page.locator("#object-info-category")).toHaveText("PLANET");
-  await expect(page.locator("#object-info-details")).toContainText("MODEL DISTANCE");
+  await expect(page.getByText("REAL-WORLD REFERENCE")).toBeVisible();
+  await expect(page.locator("#object-info-facts")).toContainText("12,756 km");
+  await expect(page.locator("#object-info-facts")).toContainText("149.6 million km");
+  await expect(page.locator("#object-info-source")).toHaveAttribute("href", /nssdc\.gsfc\.nasa\.gov/);
+  await expect(page.getByText("LIVE SIMULATION")).toBeVisible();
+  await expect(page.locator("#object-info-details")).toContainText("MODEL DISTANCE FROM SUN");
   await expect(page.locator("#status-label")).toContainText("SELECTED EARTH");
   await expect(page.locator('#search-results .search-result[aria-pressed="true"]')).toHaveCount(1);
   console.log("[tracking-center]", await page.evaluate(() => (window as Window & { __solarSystemPerformance: unknown }).__solarSystemPerformance));
@@ -81,8 +98,8 @@ test("shows live object telemetry and follows the selected object until manual c
   await page.getByRole("button", { name: "Earth, planet" }).click();
 
   const info = page.locator("#object-info-details");
-  await expect(info).toContainText("APPROX. MODEL RADIUS");
-  await expect(info).toContainText("MODEL DISTANCE FROM SUN · LIVE");
+  await expect(info).toContainText("RENDERED MODEL RADIUS");
+  await expect(info).toContainText("MODEL DISTANCE FROM SUN");
   await expect(info).toContainText("WORLD POSITION · LIVE");
   await expect(info).toContainText("VELOCITY · LIVE");
   await expect(page.locator("#object-track-toggle")).toHaveAttribute("aria-pressed", "true");
