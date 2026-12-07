@@ -164,7 +164,7 @@ test("continues rendering when optional cinematic resources fail to load", async
     return diagnostics?.cinematicEnabled ?? false;
   });
   if (cinematicEnabled) {
-    await page.route("**/src/cinematic.ts", (route) => route.abort("failed"));
+    await page.route(/(?:\/src\/cinematic\.ts|\/assets\/cinematic-[^/]+\.js)(?:\?.*)?$/, (route) => route.abort("failed"));
     await page.reload();
   }
   await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
