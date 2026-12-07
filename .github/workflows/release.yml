@@ -31,7 +31,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
 
       - name: Confirm package version matches release tag
-        run: node -e "const p=require('./package.json');if('v'+p.version!==process.env.GITHUB_REF_NAME)throw new Error('Tag/package version mismatch: '+process.env.GITHUB_REF_NAME+' vs '+p.version)"
+        run: |
+          node -e 'const p=require("./package.json");if("v"+p.version!==process.env.GITHUB_REF_NAME)throw new Error("Tag/package version mismatch: "+process.env.GITHUB_REF_NAME+" vs "+p.version)'
 
       - name: Check dependency vulnerabilities
         run: npm audit --audit-level=high
