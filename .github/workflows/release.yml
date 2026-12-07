@@ -25,14 +25,45 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Confirm release tag is the deployed main-branch commit
+        run: |
+          git fetch origin main:refs/remotes/origin/main --depth=1
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+
+      - name: Confirm package version matches release tag
+        run: node -e "const p=require('./package.json');if('v'+p.version!==process.env.GITHUB_REF_NAME)throw new Error('Tag/package version mismatch: '+process.env.GITHUB_REF_NAME+' vs '+p.version)"
+
+      - name: Check dependency vulnerabilities
+        run: npm audit --audit-level=high
+
       - name: Run automated tests
         run: npm test
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser integration tests
+        run: npm run test:e2e
 
       - name: Build production bundle
         run: npm run build
 
+      - name: Verify deployed Vercel production site
+        run: npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app
+
+      - name: Run browser tests against deployed production
+        env:
+          E2E_BASE_URL: https://solar-system-itspinions-projects.vercel.app
+        run: npm run test:e2e
+
       - name: Package production site
         run: tar -czf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" -C dist .
+
+      - name: Verify release archive contents
+        run: |
+          test -s "solar-system-${GITHUB_REF_NAME}-dist.tar.gz"
+          tar -tzf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" | grep -q '^index.html$'
+          tar -tzf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" | grep -q '^assets/'
 
       - name: Publish GitHub release
         env:

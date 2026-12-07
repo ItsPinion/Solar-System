@@ -109,15 +109,19 @@ Tests use Node.js's built-in `node:test` runner; no separate test framework is r
 - Simulation-time formatting and boundary handling.
 - Forward/backward time adjustments and invalid input handling.
 
-GitHub Actions runs `npm ci`, `npm test`, and `npm run build` on pull requests targeting `main`, pushes to `main`, and manual workflow dispatches. The release workflow repeats the checks for a `v*` tag before publishing a GitHub Release.
+GitHub Actions runs unit tests, a production build, `npm audit --audit-level=high`, and the Playwright Chromium suite on pull requests and pushes to `main`. Chromium is installed explicitly with `npx playwright install --with-deps chromium`. On pushes to `main`, a separate job verifies the live Vercel production site and runs the same browser suite against the deployed URL. Playwright reports are retained as workflow artifacts.
+
+Dependabot checks npm dependencies and GitHub Actions weekly and groups compatible update pull requests. The CI audit blocks high- and critical-severity dependency advisories.
 
 ## Deployment
 
-The repository is connected to Vercel. Git integration provides preview deployments for branches and production deployments from `main`. GitHub Actions verifies tests and builds independently; it does not need Vercel credentials.
+The repository is connected to Vercel. Git integration provides preview deployments for branches and production deployments from `main`. `vercel.json` configures a restrictive Content Security Policy and standard browser security headers. The HTML entry point is revalidated on each request; fingerprinted `/assets/` files are cached for one year with `immutable`.
+
+After a push to `main`, GitHub Actions polls the actual production URL, checks the security and cache headers, fetches the built JavaScript and CSS assets, and confirms that the CDN responds. It then executes the Playwright desktop and mobile Chromium suite against production—not only the local Vite server. Run the same deployment checks manually with `npm run verify:deployment -- https://your-production-domain`.
 
 ## Release
 
-The current release is **v1.0.0**. Release history and generated release notes are available on the [GitHub Releases page](https://github.com/ItsPinion/Solar-System/releases).
+The current release is **v1.0.1**. Release history and generated release notes are available on the [GitHub Releases page](https://github.com/ItsPinion/Solar-System/releases).
 
 To publish a future release, update `CHANGELOG.md`, commit the changes, and push an annotated version tag after the main-branch checks pass:
 
@@ -126,7 +130,7 @@ git tag -a v1.1.0 -m "Solar System v1.1.0"
 git push origin v1.1.0
 ```
 
-The tag-triggered workflow verifies the tagged source, packages the production `dist/` output as a downloadable `.tar.gz` asset, and creates the GitHub Release with generated notes.
+The tag-triggered workflow verifies that the package version matches the tag, audits dependencies, runs unit and Chromium browser tests, builds the production bundle, checks the contents of the downloadable `.tar.gz` archive, and creates the GitHub Release with generated notes. A release tag should point to the same commit already deployed from `main`; Vercel production deployments are driven by pushes to that branch.
 
 ## Scope and scientific limitations
 
@@ -138,4 +142,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and pull-request guida
 
 ## License
 
-No open-source license is currently specified. All rights remain with the respective copyright holder unless a license is added to this repository.
+No open-source license is currently specified. All rights are reserved; redistribution, modification, and commercial use are not granted by this repository. Add an explicit license only if you intend to distribute the source under open-source terms.

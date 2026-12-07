@@ -28,6 +28,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Check dependency vulnerabilities
+        run: npm audit --audit-level=high
       - name: Run unit tests
         run: npm test
       - name: Build production bundle
@@ -56,6 +58,54 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  production-smoke:
+    name: Verify deployed Vercel production site
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Verify live production deployment, headers and CDN caching
+        run: npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app
+
+  production-e2e:
+    name: Playwright tests against live Vercel production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: production-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser integration tests against production
+        env:
+          E2E_BASE_URL: https://solar-system-itspinions-projects.vercel.app
+        run: npm run test:e2e
+      - name: Upload production Playwright report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: production-playwright-report
           path: |
             playwright-report/
             test-results/
