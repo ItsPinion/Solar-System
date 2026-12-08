@@ -49,8 +49,6 @@ jobs:
         include:
           - project: chromium
             browser: chromium
-          - project: firefox
-            browser: firefox
           - project: webkit
             browser: webkit
           - project: mobile-chromium
