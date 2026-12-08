@@ -10,7 +10,7 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 10_000 },
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:4173",
+    baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:4175",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
@@ -52,9 +52,9 @@ export default defineConfig({
   ],
   ...(process.env.E2E_BASE_URL ? {} : {
     webServer: {
-      command: "npm run dev -- --host 127.0.0.1 --port 4173 --strictPort",
-      url: "http://127.0.0.1:4173",
-      reuseExistingServer: !process.env.CI,
+      command: "npm run build && npm run preview -- --host 127.0.0.1 --port 4175 --strictPort",
+      url: "http://127.0.0.1:4175",
+      reuseExistingServer: false,
       timeout: 120_000,
     },
   }),
