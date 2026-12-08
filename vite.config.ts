@@ -3,11 +3,11 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   resolve: {
-    // Three.js ships a pre-minified ESM build. Using it avoids asking the
-    // bundler to re-minify the full monolithic development module.
+    // Resolve the package's declared ESM entry instead of depending on a
+    // private minified filename that changed between Three.js releases.
     alias: [{
       find: /^three$/,
-      replacement: fileURLToPath(new URL("./node_modules/three/build/three.module.min.js", import.meta.url)),
+      replacement: fileURLToPath(new URL("./node_modules/three/build/three.module.js", import.meta.url)),
     }],
   },
   build: {
@@ -21,7 +21,7 @@ export default defineConfig({
         manualChunks(id) {
           if (id.endsWith("/node_modules/three/build/three.core.min.js")) return "three-core";
           if (id.includes("/node_modules/three/examples/jsm/")) return "three-extras";
-          if (id.endsWith("/node_modules/three/build/three.module.min.js")) return "three-vendor";
+          if (id.endsWith("/node_modules/three/build/three.module.js")) return "three-vendor";
         },
       },
     },

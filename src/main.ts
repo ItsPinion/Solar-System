@@ -83,6 +83,7 @@ try {
 } catch (error) {
   appRoot.classList.add("webgl-unavailable");
   if (webglFallback) webglFallback.hidden = false;
+  appRoot.setAttribute("aria-busy", "false");
   if (appState) appState.classList.add("is-hidden");
   if (statusLabel) statusLabel.textContent = "WEBGL UNAVAILABLE";
   console.error("WebGL 2 initialization failed:", error);
