@@ -32,6 +32,7 @@ test("shows a dedicated recovery screen when WebGL 2 is unavailable", async ({ p
 
 test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
   const shaderErrors: string[] = [];
   const failedRequests: string[] = [];
   const applicationOrigin = new URL(process.env.E2E_BASE_URL ?? "http://127.0.0.1:4175").origin;
@@ -42,9 +43,9 @@ test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
     }
   });
   page.on("console", (message) => {
-    if (message.type() === "error" && /shader|WebGLProgram|GL_INVALID/i.test(message.text())) {
-      shaderErrors.push(message.text());
-    }
+    if (message.type() !== "error") return;
+    consoleErrors.push(message.text());
+    if (/shader|WebGLProgram|GL_INVALID/i.test(message.text())) shaderErrors.push(message.text());
   });
   await page.goto("/");
   await expect(page.locator("#status-label")).not.toContainText("WEBGL UNAVAILABLE");
@@ -58,9 +59,12 @@ test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   expect(webgl.width).toBeGreaterThan(0);
   expect(webgl.height).toBeGreaterThan(0);
   expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
   expect(shaderErrors).toEqual([]);
   expect(failedRequests).toEqual([]);
-  await page.waitForTimeout(500);
+  await expect.poll(() => page.evaluate(() =>
+    (window as Window & { __solarSystemPerformance: { lodUpdateCount: number } }).__solarSystemPerformance.lodUpdateCount,
+  )).toBeGreaterThan(0);
   const initialLod = await page.evaluate(() => {
     const diagnostics = (window as Window & { __solarSystemPerformance: { planetLodLevels: number[]; cameraDistance: number; frameCounter: number; lodUpdateCount: number; nearestPlanetDistance: number } }).__solarSystemPerformance;
     return { levels: diagnostics.planetLodLevels, cameraDistance: diagnostics.cameraDistance };
