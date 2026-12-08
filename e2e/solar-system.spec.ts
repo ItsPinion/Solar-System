@@ -33,7 +33,14 @@ test("shows a dedicated recovery screen when WebGL 2 is unavailable", async ({ p
 test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   const pageErrors: string[] = [];
   const shaderErrors: string[] = [];
+  const failedRequests: string[] = [];
+  const applicationOrigin = new URL(process.env.E2E_BASE_URL ?? "http://127.0.0.1:4175").origin;
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("requestfailed", (request) => {
+    if (new URL(request.url()).origin === applicationOrigin) {
+      failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText ?? "unknown error"}`);
+    }
+  });
   page.on("console", (message) => {
     if (message.type() === "error" && /shader|WebGLProgram|GL_INVALID/i.test(message.text())) {
       shaderErrors.push(message.text());
@@ -52,6 +59,7 @@ test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   expect(webgl.height).toBeGreaterThan(0);
   expect(pageErrors).toEqual([]);
   expect(shaderErrors).toEqual([]);
+  expect(failedRequests).toEqual([]);
   await page.waitForTimeout(500);
   const initialLod = await page.evaluate(() => {
     const diagnostics = (window as Window & { __solarSystemPerformance: { planetLodLevels: number[]; cameraDistance: number; frameCounter: number; lodUpdateCount: number; nearestPlanetDistance: number } }).__solarSystemPerformance;
@@ -149,10 +157,16 @@ test("shows live object telemetry and follows the selected object until manual c
 
 test("supports pause, resume, speed selection and simulation time stepping", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByRole("button", { name: "Resume" })).toHaveAttribute("aria-pressed", "false");
   const time = page.locator("#simulation-time");
   const before = await time.textContent();
+  const pausedFrame = await page.evaluate(() => (window as Window & { __solarSystemPerformance: { frameCounter: number } }).__solarSystemPerformance.frameCounter);
+  await page.waitForTimeout(250);
+  await expect(time).toHaveText(before ?? "");
+  const pausedFrameAfter = await page.evaluate(() => (window as Window & { __solarSystemPerformance: { frameCounter: number } }).__solarSystemPerformance.frameCounter);
+  expect(pausedFrameAfter).toBeGreaterThan(pausedFrame);
   await page.getByRole("button", { name: "Step forward" }).click();
   await expect(time).not.toHaveText(before ?? "");
   await page.getByRole("button", { name: "Step backward" }).click();
@@ -252,6 +266,60 @@ test("handles touch input on a mobile viewport without runtime errors", async ({
   await page.touchscreen.tap(bounds!.x + bounds!.width * 0.72, bounds!.y + bounds!.height * 0.55);
   await expect(page.locator("#scene-canvas")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("suspends rendering while the tab is hidden and resumes when visible", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  const frameCount = () => page.evaluate(() =>
+    (window as Window & { __solarSystemPerformance: { frameCounter: number } }).__solarSystemPerformance.frameCounter,
+  );
+  const beforeHide = await frameCount();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(100);
+  const settledHiddenFrame = await frameCount();
+  await page.waitForTimeout(300);
+  const whileHidden = await frameCount();
+  expect(whileHidden).toBe(settledHiddenFrame);
+  expect(settledHiddenFrame - beforeHide).toBeLessThanOrEqual(2);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(frameCount, { timeout: 5_000 }).toBeGreaterThan(whileHidden + 3);
+});
+
+test("recovers cleanly after repeated full-page navigation", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  for (let navigation = 0; navigation < 3; navigation += 1) {
+    await page.goto("/");
+    await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+    await expect(page.locator("#status-label")).toHaveText("READY");
+    await expect(page.locator("#scene-canvas")).toHaveCount(1);
+    await page.goto("about:blank");
+  }
+  expect(errors).toEqual([]);
+});
+
+test("keeps the scene usable at mobile, tablet and desktop viewport widths", async ({ page }) => {
+  for (const width of [390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+    await expect(page.locator("#scene-canvas")).toBeVisible();
+    await expect(page.locator(".topbar")).toBeVisible();
+    await expect(page.locator("#search-panel")).toBeVisible();
+    await expect(page.locator(".simulation-panel")).toBeVisible();
+    const dimensions = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+  }
 });
 
 test("continues rendering when optional cinematic resources fail to load", async ({ page }) => {

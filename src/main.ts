@@ -1980,11 +1980,17 @@ Object.defineProperty(window, "__solarSystemPerformance", {
   }),
 });
 
-function animate(): void {
-  if (document.hidden || renderer.getContext().isContextLost()) {
-    requestAnimationFrame(animate);
-    return;
+let animationFrameId: number | null = null;
+
+function scheduleAnimationFrame(): void {
+  if (animationFrameId === null && !document.hidden && !renderer.getContext().isContextLost()) {
+    animationFrameId = requestAnimationFrame(animate);
   }
+}
+
+function animate(): void {
+  animationFrameId = null;
+  if (document.hidden || renderer.getContext().isContextLost()) return;
   const realDelta = Math.min(clock.getDelta(), 0.04);
   const frameMilliseconds = realDelta * 1000;
   smoothedFrameTime += (frameMilliseconds - smoothedFrameTime) * 0.08;
@@ -2181,7 +2187,7 @@ function animate(): void {
   if (!hasFatalAppError && appState && !appState.classList.contains("is-hidden")) {
     appState.classList.add("is-hidden");
   }
-  requestAnimationFrame(animate);
+  scheduleAnimationFrame();
 }
 
 function onResize(): void {
@@ -2221,17 +2227,20 @@ renderer.domElement.addEventListener("webglcontextlost", (event) => {
 });
 renderer.domElement.addEventListener("webglcontextrestored", () => {
   // Three.js restores its WebGL state and re-uploads managed resources before
-  // this listener runs. The animation loop keeps scheduling frames while the
-  // context is lost, so rendering can resume without rebuilding the scene.
+  // this listener runs. Resume the render loop only after restoration.
   clock.getDelta();
   hasFatalAppError = false;
   appState?.classList.remove("is-error");
   appState?.classList.add("is-hidden");
   refreshIdleStatus();
+  scheduleAnimationFrame();
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) clock.getDelta();
+  if (!document.hidden) {
+    clock.getDelta();
+    scheduleAnimationFrame();
+  }
 });
 
-animate();
+scheduleAnimationFrame();
