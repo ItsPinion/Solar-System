@@ -154,7 +154,9 @@ let cinematicSpace: CinematicSpace | null = null;
 
 // Post-processing is a visual enhancement, so load it separately from the
 // core scene. The scene remains usable while the cinematic chunk downloads.
-void import("./cinematic")
+// The post-processing stack performs multiple full-screen shader passes, so
+// skip it on constrained devices and keep the standard renderer available.
+if (!isLowEndDevice) void import("./cinematic")
   .then(({ createCinematicSpace }) => {
     cinematicSpace = createCinematicSpace(scene, camera, renderer);
     cinematicSpace.resize(
@@ -171,7 +173,8 @@ void import("./cinematic")
 // Deep-space star field
 // -----------------------------------------------------------------------------
 
-const STAR_COUNT = 4200;
+// Reduce background particle work on compact or memory-constrained devices.
+const STAR_COUNT = isLowEndDevice ? 2200 : 4200;
 const starHomePositions = new Float32Array(STAR_COUNT * 3);
 const starPulsePhase = new Float32Array(STAR_COUNT);
 const starPulseFrequency = new Float32Array(STAR_COUNT);
@@ -201,19 +204,25 @@ function createStarField(): {
   ];
 
   for (let i = 0; i < STAR_COUNT; i += 1) {
-    const direction = new THREE.Vector3(
-      Math.random() * 2 - 1,
-      Math.random() * 2 - 1,
-      Math.random() * 2 - 1,
-    ).normalize();
+    // Normalize a random direction with scalar math to avoid allocating a
+    // temporary Vector3 and short-lived arrays for every star at startup.
+    const directionX = Math.random() * 2 - 1;
+    const directionY = Math.random() * 2 - 1;
+    const directionZ = Math.random() * 2 - 1;
+    const inverseLength = 1 / Math.hypot(directionX, directionY, directionZ);
     // Keep stars beyond the expanded Oort-cloud representation, but close
     // enough to remain inside the camera's useful depth range.
     const distance = 720 + Math.random() * 330;
-    const x = direction.x * distance;
-    const y = direction.y * distance;
-    const z = direction.z * distance;
-    positions.set([x, y, z], i * 3);
-    starHomePositions.set([x, y, z], i * 3);
+    const x = directionX * inverseLength * distance;
+    const y = directionY * inverseLength * distance;
+    const z = directionZ * inverseLength * distance;
+    const offset = i * 3;
+    positions[offset] = x;
+    positions[offset + 1] = y;
+    positions[offset + 2] = z;
+    starHomePositions[offset] = x;
+    starHomePositions[offset + 1] = y;
+    starHomePositions[offset + 2] = z;
 
     const tint = palette[Math.floor(Math.random() * palette.length)]!;
     // A wide brightness range makes distant stars feel less uniform.
@@ -228,7 +237,9 @@ function createStarField(): {
     const red = tint.r * brightness;
     const green = tint.g * brightness;
     const blue = tint.b * brightness;
-    colors.set([red, green, blue], i * 3);
+    colors[offset] = red;
+    colors[offset + 1] = green;
+    colors[offset + 2] = blue;
 
     // Reserve a small subset for larger additive glow halos.
     if (Math.random() < 0.09) {
@@ -658,12 +669,16 @@ const prominenceCenter = new THREE.Vector3();
 const prominenceDerivative = new THREE.Vector3();
 const prominenceSide = new THREE.Vector3();
 const prominenceNormal = new THREE.Vector3();
+const prominenceEndDelta = new THREE.Vector3();
+const prominenceLeft = new THREE.Vector3();
+const prominenceRight = new THREE.Vector3();
 const flareCameraWorld = new THREE.Vector3();
 const flareCameraLocal = new THREE.Vector3();
 
 function updateFlareCameraDirection(): void {
   camera.getWorldPosition(flareCameraWorld);
-  flareCameraLocal.copy(sunAxis.worldToLocal(flareCameraWorld.clone())).normalize();
+  flareCameraLocal.copy(flareCameraWorld);
+  sunAxis.worldToLocal(flareCameraLocal).normalize();
 }
 
 function updateSolarProminences(time: number): void {
@@ -717,7 +732,7 @@ function updateSolarProminences(time: number): void {
       prominenceDerivative.copy(prominenceControl).sub(prominenceStart)
         .multiplyScalar(2 * oneMinusT)
         .addScaledVector(
-          prominenceEnd.clone().sub(prominenceControl),
+          prominenceEndDelta.copy(prominenceEnd).sub(prominenceControl),
           2 * t,
         );
 
@@ -730,11 +745,11 @@ function updateSolarProminences(time: number): void {
       const taper = Math.pow(Math.sin(Math.PI * t), 0.72);
       const width = (0.003 + activity * 0.018) * taper;
 
-      const left = prominenceCenter.clone().addScaledVector(prominenceSide, width);
-      const right = prominenceCenter.clone().addScaledVector(prominenceSide, -width);
+      prominenceLeft.copy(prominenceCenter).addScaledVector(prominenceSide, width);
+      prominenceRight.copy(prominenceCenter).addScaledVector(prominenceSide, -width);
 
-      positions.setXYZ(segment * 2, left.x, left.y, left.z);
-      positions.setXYZ(segment * 2 + 1, right.x, right.y, right.z);
+      positions.setXYZ(segment * 2, prominenceLeft.x, prominenceLeft.y, prominenceLeft.z);
+      positions.setXYZ(segment * 2 + 1, prominenceRight.x, prominenceRight.y, prominenceRight.z);
     }
 
     positions.needsUpdate = true;
@@ -826,6 +841,8 @@ for (let i = 0; i < SOLAR_RAY_COUNT; i += 1) {
 }
 
 const solarRayCenter = new THREE.Vector3();
+const solarRayLeft = new THREE.Vector3();
+const solarRayRight = new THREE.Vector3();
 
 function updateSolarRays(time: number): void {
   for (const ray of solarRays) {
@@ -866,11 +883,11 @@ function updateSolarRays(time: number): void {
 
       const taper = Math.pow(1 - t, 1.25) * Math.sin(Math.PI * (t * 0.92 + 0.04));
       const width = (0.003 + activity * 0.018) * taper;
-      const left = solarRayCenter.clone().addScaledVector(ray.side, width);
-      const right = solarRayCenter.clone().addScaledVector(ray.side, -width);
+      solarRayLeft.copy(solarRayCenter).addScaledVector(ray.side, width);
+      solarRayRight.copy(solarRayCenter).addScaledVector(ray.side, -width);
 
-      positions.setXYZ(segment * 2, left.x, left.y, left.z);
-      positions.setXYZ(segment * 2 + 1, right.x, right.y, right.z);
+      positions.setXYZ(segment * 2, solarRayLeft.x, solarRayLeft.y, solarRayLeft.z);
+      positions.setXYZ(segment * 2 + 1, solarRayRight.x, solarRayRight.y, solarRayRight.z);
     }
 
     positions.needsUpdate = true;
@@ -1023,8 +1040,11 @@ for (const config of planetConfigs) {
     new THREE.SphereGeometry(config.radius, 60, 40),
     new THREE.SphereGeometry(config.radius, 96, 64),
   ];
-  const planet = new THREE.Mesh(planetGeometries[3]!, planetMaterial);
-  planetLodEntries.push({ mesh: planet, geometries: planetGeometries, level: 3 });
+  // Constrained devices start at medium detail rather than uploading the
+  // highest-tessellation meshes before the first LOD update.
+  const initialPlanetLod = isLowEndDevice ? 2 : 3;
+  const planet = new THREE.Mesh(planetGeometries[initialPlanetLod]!, planetMaterial);
+  planetLodEntries.push({ mesh: planet, geometries: planetGeometries, level: initialPlanetLod });
   planet.userData.celestialName = config.name;
   planet.position.set(config.distance, 0, 0);
   planet.scale.setScalar(PLANET_BODY_SCALE);
@@ -1781,6 +1801,8 @@ window.addEventListener("pointerup", releaseDrag);
 window.addEventListener("pointercancel", releaseDrag);
 
 // Reset the system's position without stopping orbital or axial rotation.
+const resetStarPosition = new THREE.Vector3();
+
 function resetSolarSystem(): void {
   cancelCameraFocus();
   setObjectTracking(false);
@@ -1803,11 +1825,12 @@ function resetSolarSystem(): void {
 
   for (let i = 0; i < STAR_COUNT; i += 1) {
     const offset = i * 3;
-    setStarPosition(i, new THREE.Vector3(
+    resetStarPosition.set(
       starHomePositions[offset]!,
       starHomePositions[offset + 1]!,
       starHomePositions[offset + 2]!,
-    ));
+    );
+    setStarPosition(i, resetStarPosition);
   }
 
   solarSystem.position.set(0, 0, 0);
@@ -2152,7 +2175,8 @@ function animate(): void {
       entry.mesh.getWorldPosition(currentTrackedPosition);
       const distance = camera.position.distanceTo(currentTrackedPosition);
       nearestPlanetDistance = Math.min(nearestPlanetDistance, distance);
-      const nextLevel = distance < 18 ? 3 : distance < 55 ? 2 : distance < 145 ? 1 : 0;
+      const distanceLevel = distance < 18 ? 3 : distance < 55 ? 2 : distance < 145 ? 1 : 0;
+      const nextLevel = Math.min(isLowEndDevice ? 2 : 3, distanceLevel);
       if (nextLevel !== entry.level) {
         entry.mesh.geometry = entry.geometries[nextLevel]!;
         entry.level = nextLevel;

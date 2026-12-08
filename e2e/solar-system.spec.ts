@@ -30,7 +30,7 @@ test("shows a dedicated recovery screen when WebGL 2 is unavailable", async ({ p
   await expect(page.locator("#status-label")).toHaveText("WEBGL UNAVAILABLE");
 });
 
-test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
+test("boots the Three.js scene with a live WebGL context", async ({ page }, testInfo) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   const shaderErrors: string[] = [];
@@ -71,6 +71,8 @@ test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   });
   expect(initialLod.levels).toHaveLength(8);
   expect(initialLod.levels.every((level) => level >= 0 && level <= 3)).toBe(true);
+  const maxPlanetLod = testInfo.project.name.includes("mobile") ? 2 : 3;
+  expect(Math.max(...initialLod.levels)).toBeLessThanOrEqual(maxPlanetLod);
   await page.getByRole("searchbox", { name: "Search celestial objects" }).fill("Earth");
   await page.getByRole("button", { name: "Earth, planet" }).click();
   await expect.poll(() => page.evaluate(() => {
@@ -83,6 +85,7 @@ test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   });
   console.log("[planet-lod]", JSON.stringify({ initialLod, zoomedLod }));
   expect(zoomedLod.cameraDistance).toBeLessThan(initialLod.cameraDistance);
+  expect(Math.max(...zoomedLod.levels)).toBeLessThanOrEqual(maxPlanetLod);
 });
 
 test("quick-jump destinations populate the object catalogue search", async ({ page }) => {
