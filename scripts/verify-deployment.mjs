@@ -7,6 +7,7 @@ if (!/^https:\/\//.test(baseUrl)) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const requiredHeaders = [
   "content-security-policy",
+  "strict-transport-security",
   "x-content-type-options",
   "x-frame-options",
   "referrer-policy",
@@ -35,8 +36,26 @@ if (!/<title>\s*Solar System\b/i.test(html) || !/\/(?:assets)\/[^"\s]+\.(?:js|cs
 const missing = requiredHeaders.filter((name) => !response.headers.get(name));
 if (missing.length) throw new Error(`Missing security headers: ${missing.join(", ")}`);
 const csp = response.headers.get("content-security-policy");
-for (const directive of ["default-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "script-src 'self'"]) {
+for (const directive of [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "script-src 'self'",
+  "script-src-attr 'none'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+]) {
   if (!csp.includes(directive)) throw new Error(`CSP is missing directive: ${directive}`);
+}
+if (csp.includes("*") || csp.includes("'unsafe-eval'")) {
+  throw new Error("CSP contains a wildcard source or unsafe-eval");
+}
+if (!/max-age=31536000/.test(response.headers.get("strict-transport-security") ?? "")) {
+  throw new Error("Strict-Transport-Security must enforce at least one year");
 }
 if (!/max-age=0.*must-revalidate/.test(response.headers.get("cache-control") ?? "")) {
   throw new Error(`HTML must revalidate; received Cache-Control: ${response.headers.get("cache-control")}`);
