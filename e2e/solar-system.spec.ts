@@ -163,17 +163,19 @@ test("supports pause, resume, speed selection and simulation time stepping", asy
   const time = page.locator("#simulation-time");
   const before = await time.textContent();
   const pausedFrame = await page.evaluate(() => (window as Window & { __solarSystemPerformance: { frameCounter: number } }).__solarSystemPerformance.frameCounter);
-  await page.waitForTimeout(250);
+  await expect.poll(() => page.evaluate(() =>
+    (window as Window & { __solarSystemPerformance: { frameCounter: number } }).__solarSystemPerformance.frameCounter,
+  )).toBeGreaterThan(pausedFrame);
   await expect(time).toHaveText(before ?? "");
-  const pausedFrameAfter = await page.evaluate(() => (window as Window & { __solarSystemPerformance: { frameCounter: number } }).__solarSystemPerformance.frameCounter);
-  expect(pausedFrameAfter).toBeGreaterThan(pausedFrame);
   await page.getByRole("button", { name: "Step forward" }).click();
   await expect(time).not.toHaveText(before ?? "");
   await page.getByRole("button", { name: "Step backward" }).click();
   await page.getByLabel("Simulation speed").selectOption("5");
   await expect(page.getByLabel("Simulation speed")).toHaveValue("5");
+  const pausedTime = await time.textContent();
   await page.getByRole("button", { name: "Resume" }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => time.textContent()).not.toBe(pausedTime);
 });
 
 test("toggles orbital paths, trajectories and scene visibility layers", async ({ page }) => {
@@ -271,25 +273,30 @@ test("handles touch input on a mobile viewport without runtime errors", async ({
 test("suspends rendering while the tab is hidden and resumes when visible", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
-  const frameCount = () => page.evaluate(() =>
-    (window as Window & { __solarSystemPerformance: { frameCounter: number } }).__solarSystemPerformance.frameCounter,
+  const diagnostics = () => page.evaluate(() =>
+    (window as Window & { __solarSystemPerformance: { frameCounter: number; renderLoopActive: boolean } }).__solarSystemPerformance,
   );
-  const beforeHide = await frameCount();
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await page.waitForTimeout(100);
-  const settledHiddenFrame = await frameCount();
-  await page.waitForTimeout(300);
-  const whileHidden = await frameCount();
-  expect(whileHidden).toBe(settledHiddenFrame);
-  expect(settledHiddenFrame - beforeHide).toBeLessThanOrEqual(2);
+  await expect.poll(async () => (await diagnostics()).renderLoopActive).toBe(false);
+  const hiddenFrame = (await diagnostics()).frameCounter;
+  const stableWhileHidden = await page.evaluate(async () => {
+    const readFrame = () => (window as Window & { __solarSystemPerformance: { frameCounter: number } }).__solarSystemPerformance.frameCounter;
+    const before = readFrame();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    return readFrame() === before;
+  });
+  expect(stableWhileHidden).toBe(true);
+  expect((await diagnostics()).frameCounter).toBe(hiddenFrame);
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await expect.poll(frameCount, { timeout: 5_000 }).toBeGreaterThan(whileHidden + 3);
+  await expect.poll(async () => (await diagnostics()).renderLoopActive).toBe(true);
+  await expect.poll(async () => (await diagnostics()).frameCounter).toBeGreaterThan(hiddenFrame + 3);
 });
 
 test("recovers cleanly after repeated full-page navigation", async ({ page }) => {

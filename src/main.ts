@@ -1941,6 +1941,7 @@ interface SolarSystemPerformanceSnapshot {
   planetLodLevels: number[];
   cameraDistance: number;
   frameCounter: number;
+  renderLoopActive: boolean;
   lodUpdateCount: number;
   nearestPlanetDistance: number;
   trackedObjectCenterOffset: { x: number; y: number } | null;
@@ -1965,6 +1966,7 @@ Object.defineProperty(window, "__solarSystemPerformance", {
     planetLodLevels: planetLodEntries.map((entry) => entry.level),
     cameraDistance: Number(camera.position.distanceTo(controls.target).toFixed(2)),
     frameCounter,
+    renderLoopActive: animationFrameId !== null,
     lodUpdateCount,
     nearestPlanetDistance: Number(nearestPlanetDistance.toFixed(2)),
     trackedObjectCenterOffset: (() => {
