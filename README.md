@@ -84,6 +84,8 @@ Open the local URL printed by Vite.
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run build` | Type-check and create the production bundle |
 | `npm run preview` | Preview the production build locally |
+| `npm run test:e2e` | Run all five Playwright browser projects |
+| `npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app` | Verify the live deployment, commit identity, headers and assets |
 | `npm run monitor:production` | Check production availability, build identity, SPA fallback and deployed assets |
 
 ## Browser support
@@ -96,7 +98,7 @@ The interactive scene requires **WebGL 2**. The supported browser policy targets
 
 A device must have WebGL 2 enabled and enough available GPU memory to create the scene. Hardware acceleration is recommended. Browser vendors, operating-system graphics drivers, power-saving modes, remote desktop sessions, and embedded/in-app browsers can affect WebGL availability.
 
-The automated browser suite covers desktop Chromium and WebKit, Pixel 7-sized Android Chromium, and iPhone 13-sized iOS WebKit emulation. Pull-request CI runs desktop Chromium, desktop WebKit, and mobile Chromium; tagged releases run all four Playwright projects. These are browser-engine and responsive-layout checks, not a substitute for testing the latest two stable browser releases on physical devices. If WebGL 2 cannot be initialized, the application presents a recovery screen with browser and graphics troubleshooting steps instead of leaving users with a blank scene. If a running WebGL context is lost and the browser restores it, the render loop resumes without requiring a page reload.
+The Playwright configuration defines **five browser projects**: `chromium` (desktop Chrome), `firefox` (desktop Firefox), `webkit` (desktop Safari engine), `mobile-chromium` (Pixel 7-sized Android emulation), and `mobile-webkit` (iPhone 13-sized iOS emulation). Pull-request and `main`-branch CI run all five projects. The post-deployment production-verification workflow also runs all five against the live site. The tag-based release workflow runs all five against the tagged source, then runs desktop and mobile Chromium smoke tests against production. These are browser-engine and responsive-layout checks, not a substitute for testing the latest two stable browser releases on physical devices. If WebGL 2 cannot be initialized, the application presents a recovery screen with browser and graphics troubleshooting steps instead of leaving users with a blank scene. If a running WebGL context is lost and the browser restores it, the render loop resumes without requiring a page reload.
 
 ## Architecture
 
@@ -107,24 +109,58 @@ Rendering performance is managed with GPU-side star twinkling shaders, distance-
 ```text
 .
 ├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   │   └── incident_report.yml
+│   ├── dependabot.yml
 │   └── workflows/
-│       ├── ci.yml              # Pull request and main-branch verification
-│       ├── production-smoke.yml # Exact-commit production verification
-│       └── release.yml         # Verify and publish v* GitHub releases
+│       ├── ci.yml
+│       ├── production-smoke.yml
+│       ├── release.yml
+│       └── uptime.yml
 ├── docs/
-│   └── ci-cd.md                # Required GitHub and Vercel settings
+│   ├── ci-cd.md
+│   ├── operations.md
+│   ├── release-verification.md
+│   ├── solar-system-demo.gif
+│   ├── solar-system-demo.mp4
+│   └── solar-system-overview.png
+├── e2e/
+│   └── solar-system.spec.ts
+├── public/
+│   ├── favicon.svg
+│   ├── robots.txt
+│   └── social-preview.png
+├── scripts/
+│   ├── monitor-production.mjs
+│   └── verify-deployment.mjs
 ├── src/
-│   ├── main.ts             # Scene setup, interaction, and simulation loop
-│   ├── populations.ts      # Lazily loaded moons, asteroids, comets, spacecraft, and layers
-│   ├── surfaces.ts         # Procedural surface and atmosphere shaders
-│   └── cinematic.ts        # Lazily loaded space environment and rendering effects
-│   ├── core.js             # Pure catalogue and simulation-time utilities
-│   └── core.d.ts           # TypeScript declarations for core utilities
+│   ├── astronomyFacts.ts
+│   ├── cinematic.ts
+│   ├── core.d.ts
+│   ├── core.js
+│   ├── env.d.ts
+│   ├── main.ts
+│   ├── monitoring.ts
+│   ├── populations.ts
+│   ├── style.css
+│   └── surfaces.ts
 ├── tests/
-│   └── core.test.mjs       # Automated utility tests
+│   ├── core.test.mjs
+│   └── monitor-production.test.mjs
+├── .env.example
+├── .gitignore
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── expanded-system-check.png
 ├── index.html
+├── LICENSE
 ├── package.json
-└── package-lock.json
+├── package-lock.json
+├── playwright.config.ts
+├── README.md
+├── tsconfig.json
+├── vercel.json
+└── vite.config.ts
 ```
 
 The scene is rendered with Three.js. `main.ts` coordinates camera controls, selection, simulation time, adaptive quality, and the render loop. `populations.ts` owns asynchronously initialized extended object groups and their animation. `surfaces.ts` contains procedural surface shaders. Small deterministic helpers live in `core.js` so they can be tested directly with Node's built-in test runner.
@@ -133,7 +169,7 @@ The scene is rendered with Three.js. `main.ts` coordinates camera controls, sele
 
 Performance depends on the browser, GPU, driver, display resolution, and the number of visible scene layers. The selected quality preset controls the device pixel-ratio ceiling, antialiasing, scene detail, and adaptive internal render resolution. Frustum culling, distance-based planet detail, GPU-side star animation, and bounded particle fields reduce unnecessary rendering work.
 
-The automated verification environment covers desktop Chromium, Firefox and WebKit, Pixel 7-sized Android Chromium emulation, and iPhone 13-sized iOS WebKit emulation. Chromium uses SwiftShader software WebGL for reproducible CI graphics tests; this confirms rendering-path compatibility but is **not a physical-device GPU benchmark**. A desktop Chromium soak test runs for 60 seconds and checks that geometry, texture, and shader-program counts remain stable. The suite also runs axe-core checks for WCAG 2.1 A/AA rules. Automated accessibility checks do not replace manual keyboard, screen-reader, and assistive-technology testing. The project does not claim a universal FPS target or a tested list of physical GPUs. For a meaningful device-specific measurement, use the in-app `window.__solarSystemPerformance` diagnostics on the target hardware.
+The automated verification environment covers the five configured Playwright projects: desktop Chromium, Firefox and WebKit, Pixel 7-sized Android Chromium emulation, and iPhone 13-sized iOS WebKit emulation. Chromium uses SwiftShader software WebGL for reproducible CI graphics tests; this confirms rendering-path compatibility but is **not a physical-device GPU benchmark**. A desktop Chromium soak test runs for 60 seconds and checks that geometry, texture, and shader-program counts remain stable. The suite also runs axe-core checks for WCAG 2.1 A/AA rules. Automated accessibility checks do not replace manual keyboard, screen-reader, and assistive-technology testing. The project does not claim a universal FPS target or a tested list of physical GPUs. For a meaningful device-specific measurement, use the in-app `window.__solarSystemPerformance` diagnostics on the target hardware.
 
 ## Testing and continuous integration
 
@@ -144,7 +180,23 @@ Unit tests use Node.js's built-in `node:test` runner, while browser integration 
 - Simulation-time formatting and boundary handling.
 - Forward/backward time adjustments and invalid input handling.
 
-GitHub Actions runs ESLint, TypeScript type checking, unit tests, a production build, `npm audit --audit-level=high`, and Playwright suites on pull requests and pushes to `main`. The CI browser matrix covers desktop Chromium, Firefox and WebKit, plus mobile Chromium and WebKit. Chromium uses software WebGL for reproducible CI graphics tests. axe-core checks the rendered UI against WCAG 2.1 A/AA rules. After a successful main-branch CI run, a separate production-verification workflow waits for the live Vercel site to serve that exact commit, verifies headers and fingerprinted assets, and runs all five browser projects against the deployed build. A separate uptime workflow checks production every 15 minutes, validates the build identity, SPA fallback and deployed assets, and opens a GitHub incident issue after repeated failures. HTML reports, traces, screenshots, logs, and build artifacts are retained as workflow artifacts. See [CI/CD configuration](docs/ci-cd.md) for the workflow matrix, the [final release verification checklist](docs/release-verification.md) for the production-readiness gate, and [the operations runbook](docs/operations.md) for browser monitoring setup, incident triage and rollback.
+GitHub Actions runs ESLint, TypeScript type checking, unit tests, a production build, `npm audit --audit-level=high`, and all five Playwright projects on pull requests and pushes to `main`: desktop Chromium, desktop Firefox, desktop WebKit, mobile Chromium, and mobile WebKit. Chromium uses software WebGL for reproducible CI graphics tests. axe-core checks the rendered UI against WCAG 2.1 A/AA rules. After a successful main-branch CI run, a separate production-verification workflow waits for the live Vercel site to serve that exact commit, verifies headers and fingerprinted assets, and runs all five projects against the deployed build. A separate uptime workflow checks production every 15 minutes, validates the build identity, SPA fallback and deployed assets, and opens a GitHub incident issue after repeated failures. HTML reports, traces, screenshots, logs, and build artifacts are retained as workflow artifacts.
+
+Run the verification sequence locally with:
+
+```bash
+npm ci
+npm audit --audit-level=high
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run test:e2e
+npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app
+npm run monitor:production
+```
+
+The browser suite uses the five projects listed above. `npm run verify:deployment` checks the actual production URL; set `EXPECTED_COMMIT_SHA` to its full Git SHA when the check must validate one exact deployment. See [CI/CD configuration](docs/ci-cd.md) for the workflow matrix, the [final release verification checklist](docs/release-verification.md) for the release gate, and [the operations runbook](docs/operations.md) for active uptime monitoring, optional Sentry configuration, incident triage and rollback.
 
 Dependabot checks npm dependencies and GitHub Actions weekly and groups compatible update pull requests. The CI audit blocks high- and critical-severity dependency advisories.
 
@@ -152,20 +204,22 @@ Dependabot checks npm dependencies and GitHub Actions weekly and groups compatib
 
 The repository is connected to Vercel. Git integration provides preview deployments for branches and production deployments from `main`. `vercel.json` configures a restrictive Content Security Policy and standard browser security headers. The HTML entry point is revalidated on each request; fingerprinted `/assets/` files are cached for one year with `immutable`.
 
+Additional GitHub branch-protection requirements (such as making the CI status matrix mandatory) and Vercel Deployment Checks are **deferred optional hardening**, not unfinished application requirements or release blockers. The existing GitHub `Protect main` ruleset is left unchanged. GitHub Actions CI and post-deployment verification continue to run and report results; the deferred required-check configuration does not gate merges or Vercel production-domain assignment.
+
 After the main-branch CI workflow succeeds, a separate production-verification workflow polls the actual production URL until its `build-info.json` commit matches the triggering Git SHA. It then checks the security and cache headers, fetches fingerprinted JavaScript and CSS assets, confirms CDN availability, and runs Playwright against the deployed production build. This verifies the deployed commit rather than merely accepting an HTTP 200 from an older deployment. Run the same checks manually with `npm run verify:deployment -- https://your-production-domain`; to require a particular commit, set `EXPECTED_COMMIT_SHA` to its full SHA.
 
 ## Release
 
-The current release is **v1.0.1**. Release history and generated release notes are available on the [GitHub Releases page](https://github.com/ItsPinion/Solar-System/releases). Production monitoring, browser error telemetry setup, incident reporting, rollback and maintenance procedures are documented in the [operations runbook](docs/operations.md).
+The current application version and release tag are **v1.1.0**. The tag-triggered workflow publishes the GitHub Release, generated notes and downloadable production bundle after release verification completes; published releases are listed on the [GitHub Releases page](https://github.com/ItsPinion/Solar-System/releases). The scheduled uptime monitor is active independently of Sentry; browser error telemetry through Sentry remains optional until `VITE_SENTRY_DSN` is configured. Incident reporting, rollback and maintenance procedures are documented in the [operations runbook](docs/operations.md).
 
-To publish a future release, update `CHANGELOG.md`, commit the changes, and push an annotated version tag after the main-branch checks pass:
+For a future release, update `CHANGELOG.md` with a dated version section, update `package.json`, merge the version change to `main`, verify that Vercel has deployed that exact commit, then create and push an annotated tag. Replace `vX.Y.Z` below with the selected semantic version:
 
 ```bash
-git tag -a v1.1.0 -m "Solar System v1.1.0"
-git push origin v1.1.0
+git tag -a vX.Y.Z -m "Solar System vX.Y.Z"
+git push origin vX.Y.Z
 ```
 
-The tag-triggered workflow verifies that the package version matches the tag, audits dependencies, runs unit and cross-browser Playwright tests, builds the production bundle, checks the contents of the downloadable `.tar.gz` archive, and creates the GitHub Release with generated notes. A release tag should point to the same commit already deployed from `main`; Vercel production deployments are driven by pushes to that branch.
+The tag-triggered workflow verifies that the package version matches the tag and that the tagged commit is the current deployed `main` commit. It then audits dependencies, runs lint, type checks, unit and five-project Playwright tests, verifies the deployed production commit, runs production browser smoke tests, packages the production bundle, and publishes the GitHub Release with the downloadable `.tar.gz` archive and generated notes. Vercel production deployments are driven by pushes to `main`.
 
 ## Scope and scientific limitations
 

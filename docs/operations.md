@@ -4,11 +4,15 @@ This document is the operational runbook for the Solar System Explorer productio
 
 ## Monitoring architecture
 
-### Browser error monitoring
+### Active uptime and deployment monitoring
 
-The application integrates the Sentry Browser SDK. Once `VITE_SENTRY_DSN` is configured, the SDK captures uncaught JavaScript exceptions and unhandled promise rejections. The application also reports failed script, stylesheet, image and source-element loads, WebGL 2 initialization failures, and WebGL context-loss events with the application release and deployed commit attached.
+The active production-monitoring path is `.github/workflows/uptime.yml`. It checks production every 15 minutes, after successful production-deployment verification, and on manual dispatch. It verifies the homepage, Vercel edge response, `/build-info.json` commit identity, SPA deep-link fallback, and the JavaScript/CSS assets referenced by the homepage. Each check is retried up to three times. Persistent failures create a deduplicated GitHub incident issue; a later successful check closes the tracked availability issue and records recovery. This monitoring remains active independently of Sentry. The monitor uses GitHub Actions as the scheduler and alert mechanism. Scheduled runs are not a hard real-time SLA: GitHub may delay scheduled jobs during load. Keep repository Actions enabled and check the workflow's latest run if the expected monitoring cadence is interrupted.
 
-Sentry is intentionally opt-in at build time. Until a DSN is added, browser-side events are not sent to an external collector; console diagnostics and the in-app recovery UI still operate. This repository does not contain a Sentry account or project DSN.
+### Optional browser error telemetry (Sentry)
+
+The application includes the Sentry Browser SDK, but browser events are sent to Sentry only after `VITE_SENTRY_DSN` is configured at build time. When enabled, the SDK captures uncaught JavaScript exceptions and unhandled promise rejections. The application also reports failed script, stylesheet, image and source-element loads, WebGL 2 initialization failures, and WebGL context-loss events with the application release and deployed commit attached.
+
+Sentry is intentionally opt-in. Until a DSN is added, browser-side events are not sent to an external collector; console diagnostics, runtime error handling, the WebGL recovery UI, and the active uptime monitor still operate. This repository does not contain a Sentry account or project DSN.
 
 To activate browser telemetry:
 
@@ -21,12 +25,6 @@ To activate browser telemetry:
 
 The SDK does not attach user identity in this application. It removes query strings from captured request URLs and strips authorization/cookie headers before sending events. Do not add user identifiers, session contents, or form values to telemetry contexts. The deployment CSP permits Sentry's global (`*.ingest.sentry.io`), US (`*.ingest.us.sentry.io`) and EU (`*.ingest.de.sentry.io`) regional ingest hosts; the actual DSN host is determined by the Sentry project region.
 
-### Uptime and deployment health
-
-`.github/workflows/uptime.yml` checks production every 15 minutes, after successful production-deployment verification, and on manual dispatch. It verifies the homepage, Vercel edge response, `/build-info.json` commit identity, SPA deep-link fallback, and all JavaScript/CSS assets referenced by the homepage. A check is retried up to three times. A persistent failure opens one deduplicated GitHub issue; a later successful check closes the tracked availability issue and records the recovery run.
-
-The monitor uses GitHub Actions as the scheduler and alert mechanism. Scheduled runs are not a hard real-time SLA: GitHub may delay scheduled jobs during load. Keep repository Actions enabled and check the workflow's latest run if the expected monitoring cadence is interrupted.
-
 ## Incident reporting
 
 Users can select **Report an issue** in the application footer or from the WebGL recovery screen. The GitHub issue form captures the problem category, observed behavior, reproduction steps, browser and device details, and optional sanitized error text.
@@ -36,10 +34,10 @@ GitHub issues are public. Do not request or include passwords, personal data, au
 ## Incident triage
 
 1. Confirm whether the failure is global or device-specific. Check the open `Production availability incident` issue and the latest `Production uptime monitor` run.
-2. For browser-only reports, inspect Sentry by environment, release, `deployment.commit`, and failure tags (`failure.type=asset-load`, `webgl-initialization`, or `webgl-context-lost`). Compare the event time with the Vercel deployment history.
+2. For browser-only reports, use the supplied reproduction details and browser console diagnostics first. If the optional Sentry DSN has been configured, inspect events by environment, release, `deployment.commit`, and failure tags (`failure.type=asset-load`, `webgl-initialization`, or `webgl-context-lost`); Sentry event lookup is not available while telemetry is unconfigured. Compare the event time with the Vercel deployment history.
 3. For failed page or asset responses, inspect the monitor log and Vercel deployment/request logs. Check the production commit identity, the deployment state, and whether the homepage, deep link, JavaScript and CSS assets return successful responses.
 4. Determine scope and severity. A WebGL failure on one device is not necessarily a production outage; distinguish device capability/context loss from global delivery failures.
-5. Restore service first when the current deployment is defective. Preserve the failing deployment URL, commit SHA, Sentry event IDs and workflow run URL for later diagnosis.
+5. Restore service first when the current deployment is defective. Preserve the failing deployment URL, commit SHA, any available Sentry event IDs, and the workflow run URL for later diagnosis.
 6. After recovery, verify the public homepage, a direct SPA deep link, asset delivery, and a clean browser session. Document the cause, user impact, mitigation and follow-up work in the incident issue.
 
 ## Deployment procedure
