@@ -67,7 +67,7 @@ The live-site check validates the production HTML response, the expected build c
 
 ## Phase 6 monitoring configuration
 
-Browser error reporting uses the Sentry Browser SDK and is enabled only when `VITE_SENTRY_DSN` is supplied at build time. The DSN is a public ingest identifier; do not use a Sentry auth token in a `VITE_` variable. Configure the DSN in Vercel's Production environment and redeploy to activate exception, rejected-promise, asset-load and WebGL failure telemetry. The CSP allows only Sentry's regional ingest subdomains. See [the production operations runbook](operations.md) for activation, issue alerts, user reports and recovery steps.
+Browser error reporting uses the Sentry Browser SDK and is enabled only when `VITE_SENTRY_DSN` is supplied at build time. The DSN is a public ingest identifier; do not use a Sentry auth token in a `VITE_` variable. Configure the DSN in Vercel's Production environment and redeploy to activate exception, rejected-promise, asset-load and WebGL failure telemetry. The CSP allows Sentry's global, US-region and EU-region ingest host patterns. See [the production operations runbook](operations.md) for activation, issue alerts, user reports and recovery steps.
 
 ## Phase 5 production configuration
 

@@ -85,12 +85,12 @@ for (const directive of [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
-  "connect-src 'self' https://*.ingest.sentry.io https://*.ingest.de.sentry.io",
+  "connect-src 'self' https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io",
   "worker-src 'self' blob:",
 ]) {
   if (!csp.includes(directive)) throw new Error(`CSP is missing directive: ${directive}`);
 }
-const cspWithoutSentryIngest = csp.replace(/https:\/\/\*\.ingest\.(?:de\.)?sentry\.io/g, "");
+const cspWithoutSentryIngest = csp.replace(/https:\/\/\*\.ingest\.(?:us\.|de\.)?sentry\.io/g, "");
 if (cspWithoutSentryIngest.includes("*") || csp.includes("'unsafe-eval'")) {
   throw new Error("CSP contains an unapproved wildcard source or unsafe-eval");
 }
