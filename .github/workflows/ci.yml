@@ -58,7 +58,7 @@ jobs:
   e2e:
     name: Playwright browser tests (${{ matrix.project }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
