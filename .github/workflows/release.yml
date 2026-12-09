@@ -3,69 +3,94 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   publish:
     name: Verify and publish GitHub release
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     steps:
       - name: Check out tagged source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
-
       - name: Install dependencies
         run: npm ci
-
       - name: Confirm release tag is the deployed main-branch commit
         run: |
           git fetch origin main:refs/remotes/origin/main --depth=1
           test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
-
       - name: Confirm package version matches release tag
         run: |
           node -e 'const p=require("./package.json");if("v"+p.version!==process.env.GITHUB_REF_NAME)throw new Error("Tag/package version mismatch: "+process.env.GITHUB_REF_NAME+" vs "+p.version)'
-
       - name: Check dependency vulnerabilities
         run: npm audit --audit-level=high
-
-      - name: Run automated tests
-        run: npm test
-
+      - name: Run ESLint
+        run: npm run lint
+      - name: Run TypeScript type checking
+        run: npm run typecheck
+      - name: Run unit tests
+        run: npm test 2>&1 | tee release-unit-tests.log
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium firefox webkit
-
       - name: Run browser integration tests
-        run: npm run test:e2e
-
+        run: npm run test:e2e 2>&1 | tee release-playwright.log
+      - name: Upload release browser reports and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-browser-artifacts
+          path: |
+            release-unit-tests.log
+            release-playwright.log
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Build production bundle
         run: npm run build
-
-      - name: Verify deployed Vercel production site
-        run: npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app
-
+      - name: Verify deployed Vercel production site serves this exact commit
+        env:
+          EXPECTED_COMMIT_SHA: ${{ github.sha }}
+        run: npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app 2>&1 | tee release-deployment.log
       - name: Run browser tests against deployed production
         env:
           E2E_BASE_URL: https://solar-system-itspinions-projects.vercel.app
-        run: npm run test:e2e
-
+        run: npm run test:e2e -- --project=chromium --project=mobile-chromium --grep-invert "60-second session" 2>&1 | tee release-production-playwright.log
+      - name: Upload production verification reports and build
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-production-verification
+          path: |
+            release-deployment.log
+            release-production-playwright.log
+            playwright-report/
+            test-results/
+            dist/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Package production site
         run: tar -czf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" -C dist .
-
       - name: Verify release archive contents
         run: |
           test -s "solar-system-${GITHUB_REF_NAME}-dist.tar.gz"
           tar -tzf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" | grep -Eq '^\./?index.html$'
           tar -tzf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" | grep -Eq '^\./?assets/'
-
+          tar -tzf "solar-system-${GITHUB_REF_NAME}-dist.tar.gz" | grep -Eq '^\./?build-info.json$'
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

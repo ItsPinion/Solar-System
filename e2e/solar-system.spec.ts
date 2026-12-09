@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+declare global {
+  interface Window {
+    __solarSystemPerformance?: unknown;
+  }
+}
 
 
 test("provides a favicon and complete social sharing metadata", async ({ page }) => {
@@ -18,9 +23,9 @@ test("provides a favicon and complete social sharing metadata", async ({ page })
 test("shows a dedicated recovery screen when WebGL 2 is unavailable", async ({ page }) => {
   await page.addInitScript(() => {
     const originalGetContext = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (type: string, options?: unknown) {
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: unknown) {
       if (type === "webgl2" || type === "webgl" || type === "experimental-webgl") return null;
-      return originalGetContext.call(this, type as any, options as any);
+      return Reflect.apply(originalGetContext, this, [type, options]);
     } as typeof HTMLCanvasElement.prototype.getContext;
   });
   await page.goto("/");
@@ -30,7 +35,7 @@ test("shows a dedicated recovery screen when WebGL 2 is unavailable", async ({ p
   await expect(page.locator("#status-label")).toHaveText("WEBGL UNAVAILABLE");
 });
 
-test("boots the Three.js scene with a live WebGL context", async ({ page }, testInfo) => {
+test("boots the Three.js scene with a live WebGL context", async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   const shaderErrors: string[] = [];
@@ -71,8 +76,10 @@ test("boots the Three.js scene with a live WebGL context", async ({ page }, test
   });
   expect(initialLod.levels).toHaveLength(8);
   expect(initialLod.levels.every((level) => level >= 0 && level <= 3)).toBe(true);
-  const maxPlanetLod = testInfo.project.name.includes("mobile") ? 2 : 3;
-  expect(Math.max(...initialLod.levels)).toBeLessThanOrEqual(maxPlanetLod);
+  expect(Math.max(...initialLod.levels)).toBeLessThanOrEqual(3);
+  await expect.poll(() => page.evaluate(() => (
+    window as Window & { __solarSystemPerformance: { qualityPreset: string } }
+  ).__solarSystemPerformance.qualityPreset)).toBe("high");
   await page.getByRole("searchbox", { name: "Search celestial objects" }).fill("Earth");
   await page.getByRole("button", { name: "Earth, planet" }).click();
   await expect.poll(() => page.evaluate(() => {
@@ -85,7 +92,40 @@ test("boots the Three.js scene with a live WebGL context", async ({ page }, test
   });
   console.log("[planet-lod]", JSON.stringify({ initialLod, zoomedLod }));
   expect(zoomedLod.cameraDistance).toBeLessThan(initialLod.cameraDistance);
-  expect(Math.max(...zoomedLod.levels)).toBeLessThanOrEqual(maxPlanetLod);
+  expect(Math.max(...zoomedLod.levels)).toBeLessThanOrEqual(3);
+});
+
+test("uses the original full-detail population budget by default on desktop and mobile", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  await expect.poll(() => page.evaluate(() => {
+    const diagnostics = (window as Window & {
+      __solarSystemPerformance?: { extendedCatalogueReady: boolean; qualityPreset: string };
+    }).__solarSystemPerformance;
+    return diagnostics?.extendedCatalogueReady && diagnostics.qualityPreset === "high";
+  }), { timeout: 30_000 }).toBe(true);
+
+  const summary = await page.locator("#population-summary").textContent();
+  expect(summary).toContain("180 generated moonlets");
+  expect(summary).toContain("17,350 generated small-body particles");
+});
+
+test("lets users choose and persist a lower quality preset", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  await page.getByRole("button", { name: "Quality" }).click();
+  await expect(page.locator("#quality-panel")).toBeVisible();
+  await page.locator('input[name="quality-preset"][value="low"]').check();
+  await expect(page.locator("#quality-apply")).toBeEnabled();
+  await page.getByRole("button", { name: "Apply quality" }).click();
+
+  await expect.poll(() => page.evaluate(() => (
+    window as Window & { __solarSystemPerformance: { qualityPreset: string } }
+  ).__solarSystemPerformance.qualityPreset), { timeout: 20_000 }).toBe("low");
+
+  await expect.poll(() => page.locator("#population-summary").textContent(), { timeout: 30_000 })
+    .toContain("25 generated moonlets");
+  await expect(page.locator("#population-summary")).toContainText("9,543 generated small-body particles");
 });
 
 test("quick-jump destinations populate the object catalogue search", async ({ page }) => {

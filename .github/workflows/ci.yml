@@ -12,37 +12,53 @@ on:
 permissions:
   contents: read
 
-# Supersede stale runs for the same branch/ref. PR merge refs remain isolated
-# from main, so PR activity cannot cancel main-branch verification.
+# Keep every main-branch run. Only supersede older runs for the same PR.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
-    name: Unit tests and production build
+    name: Quality gates
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - name: Install dependencies
         run: npm ci
       - name: Check dependency vulnerabilities
         run: npm audit --audit-level=high
+      - name: Run ESLint
+        run: npm run lint
+      - name: Run TypeScript type checking
+        run: npm run typecheck
       - name: Run unit tests
-        run: npm test
+        run: npm test 2>&1 | tee unit-tests.log
       - name: Build production bundle
         run: npm run build
+      - name: Upload unit-test log and production bundle
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-quality-artifacts
+          path: |
+            unit-tests.log
+            dist/
+          if-no-files-found: warn
+          retention-days: 14
 
   e2e:
     name: Playwright browser tests (${{ matrix.project }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -56,71 +72,27 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - name: Install dependencies
         run: npm ci
       - name: Install Playwright browsers
         run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Run browser integration tests
-        run: npm run test:e2e -- --project=${{ matrix.project }}
-      - name: Upload Playwright report
+        run: npm run test:e2e -- --project=${{ matrix.project }} 2>&1 | tee playwright-${{ matrix.project }}.log
+      - name: Upload Playwright report, traces and logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report-${{ matrix.project }}
+          name: playwright-artifacts-${{ matrix.project }}
           path: |
             playwright-report/
             test-results/
-          retention-days: 14
-
-  production-smoke:
-    name: Verify deployed Vercel production site
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - name: Check out source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-      - name: Verify live production deployment, headers and CDN caching
-        run: npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app
-
-  production-e2e:
-    name: Playwright tests against live Vercel production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: production-smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - name: Check out source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
-      - name: Run Chromium smoke tests against production
-        env:
-          E2E_BASE_URL: https://solar-system-itspinions-projects.vercel.app
-        run: npm run test:e2e -- --project=chromium --grep-invert "60-second session"
-      - name: Upload production Playwright report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: production-playwright-report
-          path: |
-            playwright-report/
-            test-results/
+            playwright-${{ matrix.project }}.log
+          if-no-files-found: warn
           retention-days: 14

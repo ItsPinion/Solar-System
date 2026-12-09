@@ -40,7 +40,7 @@ The animated walkthrough shows the scene running and an object being selected fr
 - Toggle orbital paths and comet trajectories independently.
 
 ### Responsive and accessible controls
-- Touch-friendly controls, pinch-to-zoom, mobile-safe-area spacing, and compact-device rendering settings.
+- Touch-friendly controls, pinch-to-zoom, mobile-safe-area spacing, and user-selectable Low, Medium, High, and Ultra rendering presets.
 - Keyboard shortcuts, visible focus indicators, accessible control labels, and reduced-motion support.
 - Startup loading feedback, a dedicated WebGL-unavailable recovery screen, and clear messages for runtime and graphics-context errors.
 - Favicon, Open Graph metadata, and a large social-preview image for link sharing.
@@ -78,6 +78,8 @@ Open the local URL printed by Vite.
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start the Vite development server |
+| `npm run lint` | Run ESLint across application, tests, and scripts |
+| `npm run typecheck` | Type-check application, E2E tests, and build configuration |
 | `npm test` | Run the automated Node.js test suite |
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run build` | Type-check and create the production bundle |
@@ -93,20 +95,23 @@ The interactive scene requires **WebGL 2**. The supported browser policy targets
 
 A device must have WebGL 2 enabled and enough available GPU memory to create the scene. Hardware acceleration is recommended. Browser vendors, operating-system graphics drivers, power-saving modes, remote desktop sessions, and embedded/in-app browsers can affect WebGL availability.
 
-The automated browser suite covers desktop Chromium, Firefox and WebKit, plus Pixel 7-sized Android Chromium and iPhone 13-sized iOS WebKit emulation. These are browser-engine and responsive-layout checks, not a substitute for testing the latest two stable browser releases on physical devices. If WebGL 2 cannot be initialized, the application presents a recovery screen with browser and graphics troubleshooting steps instead of leaving users with a blank scene. If a running WebGL context is lost and the browser restores it, the render loop resumes without requiring a page reload.
+The automated browser suite covers desktop Chromium and WebKit, Pixel 7-sized Android Chromium, and iPhone 13-sized iOS WebKit emulation. Pull-request CI runs desktop Chromium, desktop WebKit, and mobile Chromium; tagged releases run all four Playwright projects. These are browser-engine and responsive-layout checks, not a substitute for testing the latest two stable browser releases on physical devices. If WebGL 2 cannot be initialized, the application presents a recovery screen with browser and graphics troubleshooting steps instead of leaving users with a blank scene. If a running WebGL context is lost and the browser restores it, the render loop resumes without requiring a page reload.
 
 ## Architecture
 
-The production build separates the application entry point, Three.js core, Three.js renderer utilities, extended populations, and cinematic effects. The extended populations and cinematic post-processing (bloom and color grading) are loaded asynchronously after the core scene starts. The scene renders immediately; if optional effects fail, the simulation continues with the standard renderer. The build uses Three.js's pre-minified ESM distribution and Terser compression, and keeps each emitted JavaScript chunk below Vite's default 500 kB warning threshold.
+The production build separates the application entry point, Three.js core, Three.js renderer utilities, extended populations, and cinematic effects. The extended populations and cinematic post-processing (bloom and color grading) are loaded asynchronously after the core scene starts. The scene renders immediately; if optional effects fail, the simulation continues with the standard renderer. The build uses Three.js's pre-minified ESM distribution and Terser compression. The Three.js vendor bundle is approximately 523 kB minified (about 130 kB gzip), so Vite's 500 kB chunk warning remains visible rather than being suppressed.
 
-Rendering performance is managed with GPU-side star twinkling shaders, distance-based planet sphere tessellation, frustum culling for bounded particle fields and asteroid instances, and adaptive internal resolution. Lower-capability devices use a lower pixel-ratio ceiling while retaining cinematic post-processing. The read-only `window.__solarSystemPerformance` diagnostic snapshot exposes frame rate, smoothed frame time, pixel ratio, draw calls, triangles, geometry/texture/program counts, LOD levels, and extended-catalogue readiness for browser profiling. Three.js reports resource counts rather than actual allocated VRAM bytes; browser tooling is required for hardware-specific GPU-memory measurements.
+Rendering performance is managed with GPU-side star twinkling shaders, distance-based planet sphere tessellation, frustum culling for bounded particle fields and asteroid instances, and adaptive internal resolution. Rendering detail is controlled by explicit Low, Medium, High, and Ultra presets; High restores the original full-detail visuals by default on desktop and mobile. The read-only `window.__solarSystemPerformance` diagnostic snapshot exposes frame rate, smoothed frame time, pixel ratio, draw calls, triangles, geometry/texture/program counts, LOD levels, and extended-catalogue readiness for browser profiling. Three.js reports resource counts rather than actual allocated VRAM bytes; browser tooling is required for hardware-specific GPU-memory measurements.
 
 ```text
 .
 ├── .github/
 │   └── workflows/
-│       ├── ci.yml          # Pull request and main-branch verification
-│       └── release.yml     # Verify and publish v* GitHub releases
+│       ├── ci.yml              # Pull request and main-branch verification
+│       ├── production-smoke.yml # Exact-commit production verification
+│       └── release.yml         # Verify and publish v* GitHub releases
+├── docs/
+│   └── ci-cd.md                # Required GitHub and Vercel settings
 ├── src/
 │   ├── main.ts             # Scene setup, interaction, and simulation loop
 │   ├── populations.ts      # Lazily loaded moons, asteroids, comets, spacecraft, and layers
@@ -125,7 +130,7 @@ The scene is rendered with Three.js. `main.ts` coordinates camera controls, sele
 
 ## Performance and verification
 
-Performance depends on the browser, GPU, driver, display resolution, and the number of visible scene layers. The renderer caps device pixel ratio more aggressively on compact or lower-capability devices and adjusts internal render resolution under load. Frustum culling, distance-based planet detail, GPU-side star animation, and bounded particle fields reduce unnecessary rendering work.
+Performance depends on the browser, GPU, driver, display resolution, and the number of visible scene layers. The selected quality preset controls the device pixel-ratio ceiling, antialiasing, scene detail, and adaptive internal render resolution. Frustum culling, distance-based planet detail, GPU-side star animation, and bounded particle fields reduce unnecessary rendering work.
 
 The automated verification environment covers desktop Chromium, Firefox and WebKit, Pixel 7-sized Android Chromium emulation, and iPhone 13-sized iOS WebKit emulation. Chromium uses SwiftShader software WebGL for reproducible CI graphics tests; this confirms rendering-path compatibility but is **not a physical-device GPU benchmark**. A desktop Chromium soak test runs for 60 seconds and checks that geometry, texture, and shader-program counts remain stable. The suite also runs axe-core checks for WCAG 2.1 A/AA rules. Automated accessibility checks do not replace manual keyboard, screen-reader, and assistive-technology testing. The project does not claim a universal FPS target or a tested list of physical GPUs. For a meaningful device-specific measurement, use the in-app `window.__solarSystemPerformance` diagnostics on the target hardware.
 
@@ -138,7 +143,7 @@ Unit tests use Node.js's built-in `node:test` runner, while browser integration 
 - Simulation-time formatting and boundary handling.
 - Forward/backward time adjustments and invalid input handling.
 
-GitHub Actions runs unit tests, a production build, `npm audit --audit-level=high`, and Playwright suites on pull requests and pushes to `main`. CI installs Chromium, Firefox, and WebKit with their system dependencies. The browser matrix covers desktop Chromium/Firefox/WebKit and mobile Chromium/WebKit emulation; Chromium also runs a 60-second resource-stability soak test and an actual WebGL context-loss/restore integration test. axe-core checks the rendered UI against WCAG 2.1 A/AA rules. On pushes to `main`, a separate job verifies the live Vercel production site and then runs the browser suite against the deployed URL. Playwright reports are retained as workflow artifacts.
+GitHub Actions runs ESLint, TypeScript type checking, unit tests, a production build, `npm audit --audit-level=high`, and Playwright suites on pull requests and pushes to `main`. The CI browser matrix covers desktop Chromium, desktop WebKit, and mobile Chromium; the release workflow also exercises mobile WebKit. Chromium uses software WebGL for reproducible CI graphics tests. axe-core checks the rendered UI against WCAG 2.1 A/AA rules. After a successful main-branch CI run, a separate production-verification workflow waits for the live Vercel site to serve that exact commit, verifies headers and fingerprinted assets, and runs desktop/mobile Playwright tests against the deployed build. HTML reports, traces, screenshots, logs, and build artifacts are retained as workflow artifacts. See [CI/CD configuration](docs/ci-cd.md) for required GitHub branch protection and Vercel Deployment Checks.
 
 Dependabot checks npm dependencies and GitHub Actions weekly and groups compatible update pull requests. The CI audit blocks high- and critical-severity dependency advisories.
 
@@ -146,7 +151,7 @@ Dependabot checks npm dependencies and GitHub Actions weekly and groups compatib
 
 The repository is connected to Vercel. Git integration provides preview deployments for branches and production deployments from `main`. `vercel.json` configures a restrictive Content Security Policy and standard browser security headers. The HTML entry point is revalidated on each request; fingerprinted `/assets/` files are cached for one year with `immutable`.
 
-After a push to `main`, GitHub Actions polls the actual production URL, checks the security and cache headers, fetches the fingerprinted JavaScript and CSS assets, and confirms that the CDN responds. It then executes the Playwright desktop and mobile browser matrix against production—not only the local Vite server. The smoke test validates the stable Solar System page title rather than an outdated literal title string. Run the same deployment checks manually with `npm run verify:deployment -- https://your-production-domain`.
+After the main-branch CI workflow succeeds, a separate production-verification workflow polls the actual production URL until its `build-info.json` commit matches the triggering Git SHA. It then checks the security and cache headers, fetches fingerprinted JavaScript and CSS assets, confirms CDN availability, and runs Playwright against the deployed production build. This verifies the deployed commit rather than merely accepting an HTTP 200 from an older deployment. Run the same checks manually with `npm run verify:deployment -- https://your-production-domain`; to require a particular commit, set `EXPECTED_COMMIT_SHA` to its full SHA.
 
 ## Release
 

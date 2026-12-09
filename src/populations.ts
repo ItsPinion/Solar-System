@@ -118,6 +118,12 @@ export interface ExtendedSolarSystem {
 
 const randomBetween = (min: number, max: number): number => min + Math.random() * (max - min);
 
+const POPULATION_BUILD_CHUNK_SIZE = 512;
+
+function yieldToMainThread(): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, 0));
+}
+
 function createLabel(text: string, color = "rgba(218,232,255,0.94)"): THREE.Sprite {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -164,7 +170,7 @@ function addOrbit(parent: THREE.Object3D, radius: number, opacity = 0.12, inclin
   return line;
 }
 
-function addBeltPoints(
+async function addBeltPoints(
   parent: THREE.Group,
   count: number,
   radiusMin: number,
@@ -177,7 +183,7 @@ function addBeltPoints(
   clusterCenters?: readonly number[],
   radialGaps?: readonly { center: number; width: number }[],
   inclinationSpread = 0.08,
-): THREE.Points {
+): Promise<THREE.Points> {
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const colorObjects = palette.map((color) => new THREE.Color(color));
@@ -220,6 +226,7 @@ function addBeltPoints(
     colors[i * 3] = color.r * tint;
     colors[i * 3 + 1] = color.g * tint;
     colors[i * 3 + 2] = color.b * tint;
+    if ((i + 1) % POPULATION_BUILD_CHUNK_SIZE === 0) await yieldToMainThread();
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -241,13 +248,13 @@ function addBeltPoints(
   return points;
 }
 
-function addNearEarthScatter(
+async function addNearEarthScatter(
   parent: THREE.Group,
   count: number,
   palette: readonly number[],
   size: number,
   opacity: number,
-): THREE.Points {
+): Promise<THREE.Points> {
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const colorObjects = palette.map((color) => new THREE.Color(color));
@@ -273,6 +280,7 @@ function addNearEarthScatter(
     colors[i * 3] = color.r * tint;
     colors[i * 3 + 1] = color.g * tint;
     colors[i * 3 + 2] = color.b * tint;
+    if ((i + 1) % POPULATION_BUILD_CHUNK_SIZE === 0) await yieldToMainThread();
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -292,14 +300,14 @@ function addNearEarthScatter(
   return points;
 }
 
-function addAsteroidInstances(
+async function addAsteroidInstances(
   parent: THREE.Group,
   count: number,
   positionFactory: () => THREE.Vector3,
   minScale: number,
   maxScale: number,
   palette: readonly number[],
-): THREE.InstancedMesh {
+): Promise<THREE.InstancedMesh> {
   const geometry = new THREE.IcosahedronGeometry(1, 1);
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -337,6 +345,7 @@ function addAsteroidInstances(
 
     const baseColor = colors[Math.floor(Math.random() * colors.length)]!;
     rocks.setColorAt(index, baseColor.clone().multiplyScalar(randomBetween(0.72, 1.16)));
+    if ((index + 1) % POPULATION_BUILD_CHUNK_SIZE === 0) await yieldToMainThread();
   }
 
   rocks.instanceMatrix.needsUpdate = true;
@@ -361,7 +370,7 @@ function randomInclinedBeltPosition(
   return new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
 }
 
-function addSphericalCloud(
+async function addSphericalCloud(
   parent: THREE.Group,
   count: number,
   minRadius: number,
@@ -369,7 +378,7 @@ function addSphericalCloud(
   palette: readonly number[],
   size: number,
   opacity: number,
-): THREE.Points {
+): Promise<THREE.Points> {
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const colorObjects = palette.map((color) => new THREE.Color(color));
@@ -388,6 +397,7 @@ function addSphericalCloud(
     colors[i * 3] = color.r * tint;
     colors[i * 3 + 1] = color.g * tint;
     colors[i * 3 + 2] = color.b * tint;
+    if ((i + 1) % POPULATION_BUILD_CHUNK_SIZE === 0) await yieldToMainThread();
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -550,10 +560,17 @@ function setCometOrbitPoint(
   );
 }
 
-export function createExtendedSolarSystem(
+export async function createExtendedSolarSystem(
   solarSystem: THREE.Group,
   planets: readonly PlanetAnchor[],
-): ExtendedSolarSystem {
+  detailScale = 1,
+  moonletScale = detailScale,
+): Promise<ExtendedSolarSystem> {
+  const countForQuality = (count: number): number => Math.max(1, Math.round(count * detailScale));
+  // Moonlets are separate animated meshes, so expose their draw-call budget
+  // independently from the point-cloud density.
+  const moonletQuality = Math.max(0.08, Math.min(moonletScale, 1));
+  const countForMoonlets = (count: number): number => Math.max(1, Math.round(count * moonletQuality));
   const layers: Record<PopulationLayerName, THREE.Group> = {
     dwarfs: new THREE.Group(),
     moons: new THREE.Group(),
@@ -847,7 +864,7 @@ export function createExtendedSolarSystem(
   for (const allocation of moonletDistribution) {
     const parent = moonParents.get(allocation.parent);
     if (!parent) continue;
-    for (let i = 0; i < allocation.count; i += 1) {
+    for (let i = 0; i < countForMoonlets(allocation.count); i += 1) {
       const orbitRadius = (randomBetween(0.34, 0.98) + i * 0.009) * 1.8;
       const anchor = new THREE.Group();
       layers.moons.add(anchor);
@@ -882,9 +899,9 @@ export function createExtendedSolarSystem(
   layers.asteroids.add(mainBelt);
   // The main belt is a broad, irregular population with resonance gaps rather
   // than a solid torus. The gaps are schematic Kirkwood-like clearings.
-  addBeltPoints(
+  await addBeltPoints(
     mainBelt,
-    3200,
+    countForQuality(3200),
     5.50,
     6.88,
     1.15,
@@ -900,9 +917,9 @@ export function createExtendedSolarSystem(
     ],
     0.16,
   );
-  addAsteroidInstances(
+  await addAsteroidInstances(
     mainBelt,
-    280,
+    countForQuality(280),
     () => randomInclinedBeltPosition(5.5, 6.88, 0.62, 0.16),
     0.022,
     0.043,
@@ -914,8 +931,8 @@ export function createExtendedSolarSystem(
   // inclined paths—not a second continuous circular belt.
   const nearEarth = new THREE.Group();
   layers.asteroids.add(nearEarth);
-  addNearEarthScatter(nearEarth, 220, [0xc2a58b, 0x8c8178, 0xaaa39a], 1.0, 0.28);
-  addAsteroidInstances(nearEarth, 80, () => {
+  await addNearEarthScatter(nearEarth, countForQuality(220), [0xc2a58b, 0x8c8178, 0xaaa39a], 1.0, 0.28);
+  await addAsteroidInstances(nearEarth, countForQuality(80), () => {
     const semiMajorAxis = randomBetween(2.7, 5.5);
     const eccentricity = randomBetween(0.12, 0.58);
     const anomaly = Math.random() * Math.PI * 2;
@@ -931,9 +948,9 @@ export function createExtendedSolarSystem(
 
   const trojans = new THREE.Group();
   layers.asteroids.add(trojans);
-  addBeltPoints(
+  await addBeltPoints(
     trojans,
-    1050,
+    countForQuality(1050),
     6.82,
     7.48,
     0.48,
@@ -945,7 +962,7 @@ export function createExtendedSolarSystem(
     undefined,
     0.13,
   );
-  addAsteroidInstances(trojans, 90, () => {
+  await addAsteroidInstances(trojans, countForQuality(90), () => {
     const center = Math.random() < 0.5 ? 5.2 + Math.PI / 3 : 5.2 - Math.PI / 3;
     const angle = center + (Math.random() - 0.5) * 0.72;
     const radius = randomBetween(6.82, 7.48);
@@ -956,10 +973,10 @@ export function createExtendedSolarSystem(
 
   const centaurs = new THREE.Group();
   layers.asteroids.add(centaurs);
-  addBeltPoints(centaurs, 680, 10.1, 14.9, 2.8, [0x8e8d91, 0x8e7c6c, 0x6d7589], 1.2, 0.28, 0.22, undefined, undefined, 0.18);
-  addAsteroidInstances(
+  await addBeltPoints(centaurs, countForQuality(680), 10.1, 14.9, 2.8, [0x8e8d91, 0x8e7c6c, 0x6d7589], 1.2, 0.28, 0.22, undefined, undefined, 0.18);
+  await addAsteroidInstances(
     centaurs,
-    110,
+    countForQuality(110),
     () => randomInclinedBeltPosition(10.1, 14.9, 2.8, 0.22),
     0.022,
     0.043,
@@ -971,12 +988,12 @@ export function createExtendedSolarSystem(
 
   const kuiperBelt = new THREE.Group();
   layers.transneptunian.add(kuiperBelt);
-  addBeltPoints(kuiperBelt, 4200, 15.2, 19.4, 1.25, [0xa9a6a2, 0x887d80, 0x798a9b, 0x9a8173], 1.3, 0.36, 0.025, undefined, undefined, 0.10);
+  await addBeltPoints(kuiperBelt, countForQuality(4200), 15.2, 19.4, 1.25, [0xa9a6a2, 0x887d80, 0x798a9b, 0x9a8173], 1.3, 0.36, 0.025, undefined, undefined, 0.10);
   rotatingClouds.push({ group: kuiperBelt, speed: 0.012, phase: kuiperBelt.rotation.y });
 
   const scatteredDisc = new THREE.Group();
   layers.transneptunian.add(scatteredDisc);
-  addBeltPoints(scatteredDisc, 1600, 19.1, 30.0, 4.2, [0x998c89, 0x7d8595, 0x9d9ca1], 1.2, 0.30, 0.22, undefined, undefined, 0.28);
+  await addBeltPoints(scatteredDisc, countForQuality(1600), 19.1, 30.0, 4.2, [0x998c89, 0x7d8595, 0x9d9ca1], 1.2, 0.30, 0.22, undefined, undefined, 0.28);
   rotatingClouds.push({ group: scatteredDisc, speed: 0.006, phase: scatteredDisc.rotation.y });
 
   const detachedObjects: Array<{ name: string; distance: number; radius: number; color: number; speed: number; phase: number }> = [
@@ -1012,9 +1029,9 @@ export function createExtendedSolarSystem(
   // The Oort Cloud is a distant, sparse spherical reservoir rather than a flat belt.
   const oortCloud = new THREE.Group();
   layers.transneptunian.add(oortCloud);
-  addSphericalCloud(
+  await addSphericalCloud(
     oortCloud,
-    3800,
+    countForQuality(3800),
     130,
     260,
     [0x8c9fc2, 0x7890b4, 0xb1a7a0, 0x78899d],
@@ -1122,9 +1139,9 @@ export function createExtendedSolarSystem(
 
   const dustGroup = new THREE.Group();
   layers.medium.add(dustGroup);
-  addSphericalCloud(
+  await addSphericalCloud(
     dustGroup,
-    2600,
+    countForQuality(2600),
     0.65,
     26.0,
     [0x7e8a9c, 0x9a9083, 0xb8aa91, 0x62758f],
@@ -1133,7 +1150,7 @@ export function createExtendedSolarSystem(
   );
   rotatingClouds.push({ group: dustGroup, speed: 0.0035, phase: dustGroup.rotation.y });
 
-  const windCount = 460;
+  const windCount = countForQuality(460);
   const windPositions = new Float32Array(windCount * 3);
   const windDirections: THREE.Vector3[] = [];
   const windPhases = new Float32Array(windCount);
@@ -1328,7 +1345,8 @@ export function createExtendedSolarSystem(
     namedMoons: namedMoons.length,
     generatedMoonlets,
     namedAsteroids: namedAsteroidConfigs.length,
-    smallBodies: 3200 + 220 + 1050 + 680 + 4200 + 1600 + 3800 + 2600,
+    smallBodies: [3200, 220, 1050, 680, 4200, 1600, 3800, 2600]
+      .reduce((total, count) => total + countForQuality(count), 0),
     comets: cometConfigs.length,
     spacecraft: probeConfigs.length + 4 + 5,
   };
