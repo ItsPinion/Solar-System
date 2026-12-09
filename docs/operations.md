@@ -20,7 +20,7 @@ To activate browser telemetry:
 2. In Vercel, open the Solar System project and go to **Settings → Environment Variables**.
 3. Add `VITE_SENTRY_DSN` with the DSN value for the **Production** environment. A DSN is a public ingest identifier, not an authentication token; never put a Sentry auth token in a `VITE_` variable.
 4. Redeploy production so Vite embeds the setting into the static bundle.
-5. Open the production page, trigger a controlled test error in a temporary preview build, and verify the event appears in Sentry under the `production` environment with `application.release` and `deployment.commit` tags.
+5. Open the production page, trigger a controlled test error in the production deployment, and verify the event appears in Sentry under the `production` environment with `application.release` and `deployment.commit` tags.
 6. Configure a Sentry issue alert for a new production error and an alert for repeated/high-volume errors. Route the notification to an email or team channel you actively monitor.
 
 The SDK does not attach user identity in this application. It removes query strings from captured request URLs and strips authorization/cookie headers before sending events. Do not add user identifiers, session contents, or form values to telemetry contexts. The deployment CSP permits Sentry's global (`*.ingest.sentry.io`), US (`*.ingest.us.sentry.io`) and EU (`*.ingest.de.sentry.io`) regional ingest hosts; the actual DSN host is determined by the Sentry project region.
