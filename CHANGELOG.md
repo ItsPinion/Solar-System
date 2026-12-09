@@ -2,15 +2,27 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-10
 
 ### Added
-- A documented final release verification gate covering tests, security, production deployment, browser/device coverage, WebGL recovery, performance, headers, monitoring and release documentation.
-- Browser error monitoring hooks for uncaught exceptions, unhandled promise rejections, failed page assets, and WebGL initialization/context-loss failures (activated with `VITE_SENTRY_DSN`).
-- A scheduled production uptime monitor that checks deployment identity, SPA fallback and built assets, and opens/closes a deduplicated GitHub incident issue.
-- A public GitHub issue form for user-reported incidents and a production operations runbook covering deployment, rollback, recovery, releases and maintenance cadence.
 - Expanded selected-object information with approximate model radius, category, parent-body or mission context, and live distance, world-position, and velocity telemetry.
-- Automatically follow a selected object with the camera; manual camera orbit or zoom disables follow, and selecting the object again resumes it.
+- Camera follow for selected objects; manual camera orbit or zoom disables follow, and selecting the object again resumes it.
+- Scheduled production uptime monitoring that checks deployment identity, SPA fallback and built assets, with deduplicated GitHub incident issue handling.
+- Public GitHub issue form for user-reported incidents and an operations runbook covering deployment, rollback, recovery, releases and maintenance.
+- Final release verification guidance covering code quality, browser behavior, production deployment and release packaging.
+
+### Changed
+- Redesigned the interface with more compact panels, clearer control grouping and improved responsive layouts.
+- Refined object information and astronomy facts to make selected-object details easier to scan.
+- Optimized scene rendering and mobile resource usage; cinematic post-processing is lazy-loaded so the core scene can render first, with a graceful fallback if optional effects fail.
+- Improved renderer lifecycle handling, render suspension/resume, browser-test stability and WebGL context-loss recovery.
+- Hardened production routing, security headers, content security policy, asset compression and immutable asset caching.
+- Strengthened CI and release verification, including browser coverage, production build identity checks and release archive validation.
+
+### Security and maintenance
+- Updated dependency and response-header checks and documented routine dependency review.
+- Retained runtime error handling, WebGL fallback, uptime monitoring, incident procedures and rollback documentation.
+- Deferred Sentry DSN activation, additional GitHub branch-protection configuration and Vercel Deployment Checks integration; these are not v1.1.0 release blockers.
 
 ## [1.0.1] - 2026-12-07
 
