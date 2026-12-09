@@ -28,8 +28,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install production browser engines
+        run: npx playwright install --with-deps chromium firefox webkit
       - name: Verify production URL, exact commit, security headers and cached assets
         env:
           EXPECTED_COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -37,7 +37,7 @@ jobs:
       - name: Run browser tests against the deployed production build
         env:
           E2E_BASE_URL: https://solar-system-itspinions-projects.vercel.app
-        run: npm run test:e2e -- --project=chromium --project=mobile-chromium --grep-invert "60-second session" 2>&1 | tee production-playwright.log
+        run: npm run test:e2e -- --project=chromium --project=firefox --project=webkit --project=mobile-chromium --project=mobile-webkit --grep-invert "60-second session" 2>&1 | tee production-playwright.log
       - name: Upload deployed-site reports and failure logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

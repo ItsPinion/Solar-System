@@ -56,6 +56,18 @@ if (expectedCommit && deployedCommit !== expectedCommit) {
 }
 if (!response.headers.get("x-vercel-id")) throw new Error("Response did not include x-vercel-id; expected the request to pass through Vercel CDN");
 if (!response.headers.get("content-type")?.includes("text/html")) throw new Error(`Expected HTML content type, received ${response.headers.get("content-type")}`);
+const httpResponse = await fetch(baseUrl.replace(/^https:/i, "http:"), {
+  redirect: "manual",
+  cache: "no-store",
+});
+const httpsLocation = httpResponse.headers.get("location");
+if (![301, 302, 307, 308].includes(httpResponse.status) || !httpsLocation
+  || new URL(httpsLocation, baseUrl).protocol !== "https:") {
+  throw new Error("HTTP must redirect to HTTPS; received HTTP " + httpResponse.status
+    + " (" + (httpsLocation ?? "no location") + ")");
+}
+console.log("PASS HTTP to HTTPS redirect: " + httpResponse.status + " -> " + httpsLocation);
+
 const html = await response.text();
 if (!/<title>\s*Solar System\b/i.test(html) || !/\/(?:assets)\/[^"\s]+\.(?:js|css)/i.test(html)) {
   throw new Error("Production HTML is missing the Solar System title or built assets");
@@ -88,6 +100,34 @@ if (!/max-age=0.*must-revalidate/.test(response.headers.get("cache-control") ?? 
   throw new Error(`HTML must revalidate; received Cache-Control: ${response.headers.get("cache-control")}`);
 }
 
+const deepLinkUrl = new URL("/__phase5__/direct-navigation/deep-link?probe=1", baseUrl);
+const deepLinkResponse = await fetch(deepLinkUrl, { redirect: "follow", cache: "no-store" });
+const deepLinkHtml = await deepLinkResponse.text();
+if (!deepLinkResponse.ok
+  || !deepLinkResponse.headers.get("content-type")?.includes("text/html")
+  || !/<title>\s*Solar System\b/i.test(deepLinkHtml)
+  || !/\/assets\/[^"\s]+\.js/i.test(deepLinkHtml)) {
+  throw new Error("SPA deep-link fallback failed: HTTP " + deepLinkResponse.status
+    + ", " + deepLinkResponse.headers.get("content-type"));
+}
+if (!/max-age=0.*must-revalidate/.test(deepLinkResponse.headers.get("cache-control") ?? "")) {
+  throw new Error("Deep-link HTML must revalidate; received Cache-Control: "
+    + deepLinkResponse.headers.get("cache-control"));
+}
+console.log("PASS SPA deep-link fallback: HTTP " + deepLinkResponse.status
+  + "; HTML revalidation enabled");
+
+const htmlCompression = await fetch(baseUrl, {
+  headers: { "accept-encoding": "br" },
+  cache: "no-store",
+});
+const htmlEncoding = htmlCompression.headers.get("content-encoding") ?? "";
+if (!htmlCompression.ok || !["br", "gzip"].includes(htmlEncoding)) {
+  throw new Error("Production HTML did not use Brotli/gzip compression (received "
+    + (htmlEncoding || "identity") + ")");
+}
+console.log("PASS HTML compression: " + htmlEncoding);
+
 const assets = [...new Set([...html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)].map((match) => new URL(match[1], baseUrl).href))];
 const scripts = assets.filter((url) => /\.js(?:\?|$)/.test(url));
 const styles = assets.filter((url) => /\.css(?:\?|$)/.test(url));
@@ -99,13 +139,30 @@ for (const assetUrl of assets) {
 }
 
 for (const assetUrl of assets) {
-  const asset = await fetch(assetUrl, { redirect: "follow" });
-  if (!asset.ok) throw new Error(`Asset failed: ${asset.status} ${assetUrl}`);
+  const asset = await fetch(assetUrl, {
+    redirect: "follow",
+    headers: { "accept-encoding": "br" },
+  });
+  if (!asset.ok) throw new Error("Asset failed: " + asset.status + " " + assetUrl);
+  const pathname = new URL(assetUrl).pathname;
+  const isScript = pathname.endsWith(".js");
+  const contentType = asset.headers.get("content-type") ?? "";
+  if (isScript
+    ? !/(?:application|text)\/(?:javascript|ecmascript)/i.test(contentType)
+    : !contentType.includes("text/css")) {
+    throw new Error("Unexpected asset MIME type: " + pathname + " (" + contentType + ")");
+  }
+  const encoding = asset.headers.get("content-encoding") ?? "";
+  if (!["br", "gzip"].includes(encoding)) {
+    throw new Error("Asset is not compressed with Brotli/gzip: " + pathname
+      + " (" + (encoding || "identity") + ")");
+  }
   const cache = asset.headers.get("cache-control") ?? "";
   if (!/max-age=31536000/.test(cache) || !/immutable/.test(cache)) {
-    throw new Error(`Hashed asset is not immutable-cached: ${assetUrl} (${cache})`);
+    throw new Error("Hashed asset is not immutable-cached: " + assetUrl + " (" + cache + ")");
   }
-  console.log(`PASS asset ${new URL(assetUrl).pathname}: HTTP ${asset.status}; ${cache}`);
+  console.log("PASS asset " + pathname + ": HTTP " + asset.status + "; "
+    + contentType + "; " + encoding + "; " + cache);
 }
 
 const second = await fetch(baseUrl, { redirect: "follow", cache: "no-store" });
