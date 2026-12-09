@@ -84,6 +84,7 @@ Open the local URL printed by Vite.
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run build` | Type-check and create the production bundle |
 | `npm run preview` | Preview the production build locally |
+| `npm run monitor:production` | Check production availability, build identity, SPA fallback and deployed assets |
 
 ## Browser support
 
@@ -143,7 +144,7 @@ Unit tests use Node.js's built-in `node:test` runner, while browser integration 
 - Simulation-time formatting and boundary handling.
 - Forward/backward time adjustments and invalid input handling.
 
-GitHub Actions runs ESLint, TypeScript type checking, unit tests, a production build, `npm audit --audit-level=high`, and Playwright suites on pull requests and pushes to `main`. The CI browser matrix covers desktop Chromium, desktop WebKit, and mobile Chromium; the release workflow also exercises mobile WebKit. Chromium uses software WebGL for reproducible CI graphics tests. axe-core checks the rendered UI against WCAG 2.1 A/AA rules. After a successful main-branch CI run, a separate production-verification workflow waits for the live Vercel site to serve that exact commit, verifies headers and fingerprinted assets, and runs desktop/mobile Playwright tests against the deployed build. HTML reports, traces, screenshots, logs, and build artifacts are retained as workflow artifacts. See [CI/CD configuration](docs/ci-cd.md) for required GitHub branch protection and Vercel Deployment Checks.
+GitHub Actions runs ESLint, TypeScript type checking, unit tests, a production build, `npm audit --audit-level=high`, and Playwright suites on pull requests and pushes to `main`. The CI browser matrix covers desktop Chromium, Firefox and WebKit, plus mobile Chromium and WebKit. Chromium uses software WebGL for reproducible CI graphics tests. axe-core checks the rendered UI against WCAG 2.1 A/AA rules. After a successful main-branch CI run, a separate production-verification workflow waits for the live Vercel site to serve that exact commit, verifies headers and fingerprinted assets, and runs all five browser projects against the deployed build. A separate uptime workflow checks production every 15 minutes, validates the build identity, SPA fallback and deployed assets, and opens a GitHub incident issue after repeated failures. HTML reports, traces, screenshots, logs, and build artifacts are retained as workflow artifacts. See [CI/CD configuration](docs/ci-cd.md) for the workflow matrix and [the operations runbook](docs/operations.md) for browser monitoring setup, incident triage and rollback.
 
 Dependabot checks npm dependencies and GitHub Actions weekly and groups compatible update pull requests. The CI audit blocks high- and critical-severity dependency advisories.
 
@@ -155,7 +156,7 @@ After the main-branch CI workflow succeeds, a separate production-verification w
 
 ## Release
 
-The current release is **v1.0.1**. Release history and generated release notes are available on the [GitHub Releases page](https://github.com/ItsPinion/Solar-System/releases).
+The current release is **v1.0.1**. Release history and generated release notes are available on the [GitHub Releases page](https://github.com/ItsPinion/Solar-System/releases). Production monitoring, browser error telemetry setup, incident reporting, rollback and maintenance procedures are documented in the [operations runbook](docs/operations.md).
 
 To publish a future release, update `CHANGELOG.md`, commit the changes, and push an annotated version tag after the main-branch checks pass:
 

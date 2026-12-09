@@ -1,5 +1,10 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
+
+const packageInfo = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+const appRelease = `solar-system@${packageInfo.version}`;
+const appCommit = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? "local";
 
 const buildInfoPlugin: Plugin = {
   name: "build-info",
@@ -7,7 +12,7 @@ const buildInfoPlugin: Plugin = {
     const commit = process.env.VERCEL_GIT_COMMIT_SHA
       ?? process.env.GITHUB_SHA
       ?? "local";
-    const version = process.env.npm_package_version ?? "unknown";
+    const version = packageInfo.version;
     this.emitFile({
       type: "asset",
       fileName: "build-info.json",
@@ -17,6 +22,10 @@ const buildInfoPlugin: Plugin = {
 };
 
 export default defineConfig({
+  define: {
+    __APP_RELEASE__: JSON.stringify(appRelease),
+    __APP_COMMIT__: JSON.stringify(appCommit),
+  },
   plugins: [buildInfoPlugin],
   resolve: {
     // Resolve the package's declared ESM entry instead of depending on a

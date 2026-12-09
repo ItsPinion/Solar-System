@@ -5,6 +5,9 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 ### Added
+- Browser error monitoring hooks for uncaught exceptions, unhandled promise rejections, failed page assets, and WebGL initialization/context-loss failures (activated with `VITE_SENTRY_DSN`).
+- A scheduled production uptime monitor that checks deployment identity, SPA fallback and built assets, and opens/closes a deduplicated GitHub incident issue.
+- A public GitHub issue form for user-reported incidents and a production operations runbook covering deployment, rollback, recovery, releases and maintenance cadence.
 - Expanded selected-object information with approximate model radius, category, parent-body or mission context, and live distance, world-position, and velocity telemetry.
 - Automatically follow a selected object with the camera; manual camera orbit or zoom disables follow, and selecting the object again resumes it.
 

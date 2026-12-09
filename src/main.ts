@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { reportOperationalException, reportOperationalMessage } from "./monitoring";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { ExtendedSolarSystem } from "./populations";
 import { getAstronomyRecord } from "./astronomyFacts";
@@ -18,6 +19,7 @@ const canvas = document.querySelector<HTMLCanvasElement>("#scene-canvas");
 const appState = document.querySelector<HTMLElement>("#app-state");
 const appStateMessage = document.querySelector<HTMLElement>("#app-state-message");
 const webglFallback = document.querySelector<HTMLElement>("#webgl-fallback");
+const webglFallbackMessage = document.querySelector<HTMLParagraphElement>("#webgl-fallback-message");
 const statusLabel = document.querySelector<HTMLSpanElement>("#status-label");
 const statusDot = document.querySelector<HTMLSpanElement>("#status-dot");
 const centerHint = document.querySelector<HTMLDivElement>("#center-hint");
@@ -154,7 +156,15 @@ try {
     stencil: false,
   });
 } catch (error) {
+  reportOperationalException(error, { "failure.type": "webgl-initialization" }, {
+    canvasWidth: canvas.width,
+    canvasHeight: canvas.height,
+    devicePixelRatio: window.devicePixelRatio || 1,
+  });
   appRoot.classList.add("webgl-unavailable");
+  if (webglFallbackMessage) {
+    webglFallbackMessage.textContent = "This browser could not create a WebGL 2 graphics context, which the interactive scene needs to render.";
+  }
   if (webglFallback) webglFallback.hidden = false;
   appRoot.setAttribute("aria-busy", "false");
   if (appState) appState.classList.add("is-hidden");
@@ -234,6 +244,11 @@ if (quality.cinematic) void import("./cinematic")
     );
   })
   .catch((error: unknown) => {
+    reportOperationalException(error, {
+      "failure.type": "asset-load",
+      "asset.kind": "lazy-chunk",
+      "asset.name": "cinematic-post-processing",
+    });
     console.warn("Cinematic post-processing could not be loaded; using the standard renderer.", error);
   });
 
@@ -1605,6 +1620,7 @@ void import("./populations").then(({ createExtendedSolarSystem }) => {
   };
   const startPopulationInitialization = () => {
     void initializePopulations().catch((error: unknown) => {
+      reportOperationalException(error, { "failure.type": "population-initialization" });
       console.error("Extended Solar System populations could not be initialized.", error);
       if (populationSummary) {
         populationSummary.textContent = "Extended object catalogue unavailable; core planets remain interactive.";
@@ -1618,6 +1634,11 @@ void import("./populations").then(({ createExtendedSolarSystem }) => {
     window.setTimeout(startPopulationInitialization, 120);
   }
 }).catch((error: unknown) => {
+  reportOperationalException(error, {
+    "failure.type": "asset-load",
+    "asset.kind": "lazy-chunk",
+    "asset.name": "extended-populations",
+  });
   console.error("Extended Solar System populations could not be loaded.", error);
   if (populationSummary) populationSummary.textContent = "Extended object catalogue unavailable; core planets remain interactive.";
 });
@@ -2386,6 +2407,12 @@ function showAppError(message: string): void {
 }
 
 window.addEventListener("error", (event) => {
+  // Resource-load errors are tracked by the monitoring module. They should not
+  // replace the whole application with a generic JavaScript runtime error.
+  if (event.target instanceof HTMLScriptElement
+    || event.target instanceof HTMLLinkElement
+    || event.target instanceof HTMLImageElement
+    || event.target instanceof HTMLSourceElement) return;
   showAppError("A rendering error occurred. Try refreshing the page.");
   console.error("Solar system runtime error:", event.error ?? event.message);
 });
@@ -2395,12 +2422,33 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 renderer.domElement.addEventListener("webglcontextlost", (event) => {
   event.preventDefault();
+  reportOperationalMessage(
+    "The WebGL graphics context was lost.",
+    "warning",
+    { "failure.type": "webgl-context-lost" },
+    {
+      canvasWidth: canvas.width,
+      canvasHeight: canvas.height,
+      devicePixelRatio: window.devicePixelRatio || 1,
+    },
+  );
+  if (webglFallbackMessage) {
+    webglFallbackMessage.textContent = "The browser lost the active WebGL 2 graphics context. The scene is paused while the browser attempts to restore it. If it does not recover, reload the application or try another browser or device.";
+  }
+  if (webglFallback) webglFallback.hidden = false;
+  appRoot.classList.add("webgl-unavailable");
   showAppError("Graphics context lost. Waiting for the browser to restore the 3D renderer…");
 });
 renderer.domElement.addEventListener("webglcontextrestored", () => {
   // Three.js restores its WebGL state and re-uploads managed resources before
   // this listener runs. Resume the render loop only after restoration.
   clock.getDelta();
+  reportOperationalMessage("The WebGL graphics context was restored.", "info", { "failure.type": "webgl-context-restored" });
+  if (webglFallback) webglFallback.hidden = true;
+  appRoot.classList.remove("webgl-unavailable");
+  if (webglFallbackMessage) {
+    webglFallbackMessage.textContent = "This browser could not create a WebGL 2 graphics context, which the interactive scene needs to render.";
+  }
   hasFatalAppError = false;
   appState?.classList.remove("is-error");
   appState?.classList.add("is-hidden");
