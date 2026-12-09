@@ -65,10 +65,14 @@ jobs:
         include:
           - project: chromium
             browser: chromium
+          - project: firefox
+            browser: firefox
           - project: webkit
             browser: webkit
           - project: mobile-chromium
             browser: chromium
+          - project: mobile-webkit
+            browser: webkit
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

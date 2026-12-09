@@ -20,6 +20,43 @@ test("provides a favicon and complete social sharing metadata", async ({ page })
   expect(favicon.ok()).toBe(true);
 });
 
+test("serves the SPA entry point for direct deep links and refreshes", async ({ page }) => {
+  const deepLink = "/__phase5__/direct-navigation/deep-link?source=production-check";
+  const initialResponse = await page.goto(deepLink);
+
+  expect(initialResponse?.status()).toBe(200);
+  expect(initialResponse?.headers()["content-type"]).toContain("text/html");
+  await expect(page.getByRole("heading", { name: "SOLAR SYSTEM" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search celestial objects" })).toBeVisible();
+
+  const refreshResponse = await page.reload();
+  // A conditional revalidation may correctly return 304 while the browser
+  // reuses the cached HTML document and still renders the application.
+  expect([200, 304]).toContain(refreshResponse?.status());
+  if (refreshResponse?.status() === 200) {
+    expect(refreshResponse.headers()["content-type"]).toContain("text/html");
+  }
+  await expect(page.getByRole("heading", { name: "SOLAR SYSTEM" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search celestial objects" })).toBeVisible();
+});
+
+test("starts correctly in a clean browser session without stored preferences", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/");
+
+  const browserState = await page.evaluate(() => ({
+    cookies: document.cookie,
+    savedQuality: window.localStorage.getItem("solar-system-quality"),
+    sessionEntries: Object.keys(window.sessionStorage),
+  }));
+
+  expect(browserState.cookies).toBe("");
+  expect(browserState.savedQuality).toBeNull();
+  expect(browserState.sessionEntries).toEqual([]);
+  await expect(page.locator("#quality-feedback")).toHaveText("Current preset: High");
+  await expect(page.getByRole("searchbox", { name: "Search celestial objects" })).toBeVisible();
+});
+
 test("shows a dedicated recovery screen when WebGL 2 is unavailable", async ({ page }) => {
   await page.addInitScript(() => {
     const originalGetContext = HTMLCanvasElement.prototype.getContext;
@@ -119,9 +156,13 @@ test("lets users choose and persist a lower quality preset", async ({ page }) =>
   await expect(page.locator("#quality-apply")).toBeEnabled();
   await page.getByRole("button", { name: "Apply quality" }).click();
 
+  // The application reloads to apply the profile. Wait for its boot sequence
+  // before reading diagnostics; Firefox can dispatch the load before the
+  // scene's final diagnostics getter has been installed.
+  await expect(page.locator("#app-state")).toHaveClass(/is-hidden/, { timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => (
-    window as Window & { __solarSystemPerformance: { qualityPreset: string } }
-  ).__solarSystemPerformance.qualityPreset), { timeout: 20_000 }).toBe("low");
+    window as Window & { __solarSystemPerformance?: { qualityPreset: string } }
+  ).__solarSystemPerformance?.qualityPreset ?? null), { timeout: 20_000 }).toBe("low");
 
   await expect.poll(() => page.locator("#population-summary").textContent(), { timeout: 30_000 })
     .toContain("25 generated moonlets");

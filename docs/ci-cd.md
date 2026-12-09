@@ -60,10 +60,20 @@ To verify a particular deployed commit, supply its full SHA:
 EXPECTED_COMMIT_SHA=<40-character-commit-sha> npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app
 ```
 
-The live-site check validates the production HTML response, the expected build commit, Vercel CDN routing, security headers, fingerprinted JavaScript/CSS asset availability, immutable asset caching, and repeated homepage availability. The production Playwright run additionally verifies that the page initializes WebGL and completes its application boot without browser errors.
+The live-site check validates the production HTML response, the expected build commit, HTTP-to-HTTPS redirect, Vercel CDN routing, security headers, SPA deep-link fallback, fingerprinted JavaScript/CSS asset availability and MIME types, immutable asset caching, Brotli/gzip compression, and repeated homepage availability. Browser tests also exercise direct navigation, refresh, and a clean storage/cookie session.
+
+## Phase 5 production configuration
+
+The application is a static Vite SPA. It has no server-side runtime configuration and no application-specific production secrets, so the Vercel project intentionally has no user-defined environment variables. Vercel system environment variables are exposed at build time so VERCEL_GIT_COMMIT_SHA can stamp /build-info.json; the production verifier confirms the exact deployed commit.
+
+The Vercel production project uses the stable solar-system-itspinions-projects.vercel.app alias (alongside its other Vercel aliases). HTTP requests redirect to HTTPS. Vercel serves Brotli or gzip compressed HTML and static assets. Hashed files under /assets/ use one-year immutable caching; HTML and build identity metadata revalidate.
+
+vercel.json rewrites unknown application paths to /index.html, allowing direct navigation and refresh on nested SPA paths. Existing static files continue to be served from the deployment filesystem.
+
+Playwright uses Chromium, Firefox, WebKit, mobile Chromium and mobile WebKit projects. The WebKit projects exercise the browser engine used by Safari; they are not a substitute for a manual run in Apple's shipping Safari browser on macOS/iOS.
 
 ## External configuration status
 
 The CI runners use Node.js 26 to match the Vercel project's configured Node.js 26.x build runtime.
 
-Workflow files and local scripts are version-controlled. GitHub branch protection and Vercel Deployment Checks are managed in their respective dashboards, not by these workflow files. They must be enabled and verified in the repository/project settings before Phase 4's merge/deployment gates can be considered fully active.
+GitHub required status checks and Vercel Deployment Checks remain intentionally unconfigured under the accepted Phase 4 exception. CI and the post-deployment production smoke workflow still run and report their results, but these checks do not block merging or domain assignment.
