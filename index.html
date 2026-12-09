@@ -65,8 +65,43 @@
           <button id="help-toggle" class="topbar-button" type="button" aria-expanded="false" aria-controls="instruction-panel">
             <span aria-hidden="true">?</span><span>Guide</span>
           </button>
+          <button id="quality-toggle" class="topbar-button" type="button" aria-expanded="false" aria-controls="quality-panel" title="Rendering quality">
+            <span aria-hidden="true">◈</span><span>Quality</span>
+          </button>
         </nav>
       </header>
+
+      <section id="quality-panel" class="quality-panel" aria-label="Rendering quality settings" hidden>
+        <div class="quality-panel-heading">
+          <div>
+            <p class="panel-kicker">GRAPHICS SETTINGS</p>
+            <h2>Rendering quality</h2>
+          </div>
+          <button id="quality-close" type="button" aria-label="Close rendering quality settings">×</button>
+        </div>
+        <p class="quality-panel-copy">Choose the visual detail and rendering cost for this device.</p>
+        <fieldset class="quality-options">
+          <legend class="visually-hidden">Rendering quality preset</legend>
+          <label class="quality-option">
+            <input type="radio" name="quality-preset" value="low" />
+            <span class="quality-option-copy"><strong>Low</strong><small>Best for older devices and battery life.</small></span>
+          </label>
+          <label class="quality-option">
+            <input type="radio" name="quality-preset" value="medium" />
+            <span class="quality-option-copy"><strong>Medium</strong><small>Balanced detail and performance.</small></span>
+          </label>
+          <label class="quality-option">
+            <input type="radio" name="quality-preset" value="high" />
+            <span class="quality-option-copy"><strong>High</strong><small>Original visual quality and full scene detail.</small></span>
+          </label>
+          <label class="quality-option">
+            <input type="radio" name="quality-preset" value="ultra" />
+            <span class="quality-option-copy"><strong>Ultra</strong><small>Maximum resolution and enhanced geometry.</small></span>
+          </label>
+        </fieldset>
+        <button id="quality-apply" class="quality-apply" type="button" disabled>Apply quality</button>
+        <p id="quality-feedback" class="quality-feedback" role="status" aria-live="polite">Current preset: High</p>
+      </section>
 
       <aside class="workspace is-explore" aria-label="Explore workspace">
         <section id="search-panel" class="search-panel" aria-label="Celestial object search">

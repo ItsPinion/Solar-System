@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-const noiseFunctions = `
+const noiseFunctions = (octaves: number) => `
   float hash31(vec3 p) {
     p = fract(p * 0.1031);
     p += dot(p, p.yzx + 33.33);
@@ -31,7 +31,7 @@ const noiseFunctions = `
   float fbm(vec3 p) {
     float value = 0.0;
     float amplitude = 0.5;
-    for (int octave = 0; octave < 5; octave++) {
+    for (int octave = 0; octave < ${octaves}; octave++) {
       value += noise3(p) * amplitude;
       p = p * 2.03 + 17.17;
       amplitude *= 0.49;
@@ -63,12 +63,12 @@ const surfaceVertexShader = `
 `;
 
 
-const sunVertexShader = `
+const sunVertexShader = (octaves: number) => `
   uniform float uTime;
   varying vec3 vLocalPosition;
   varying vec3 vWorldNormal;
   varying vec3 vViewPosition;
-  ${noiseFunctions}
+  ${noiseFunctions(octaves)}
 
   void main() {
     vLocalPosition = position;
@@ -85,7 +85,7 @@ const sunVertexShader = `
 `;
 
 
-const planetVertexShader = `
+const planetVertexShader = (octaves: number) => `
   uniform float uTime;
   uniform float uStyle;
   uniform float uSeed;
@@ -96,7 +96,7 @@ const planetVertexShader = `
   varying vec3 vViewPosition;
   varying vec2 vUv;
 
-  ${noiseFunctions}
+  ${noiseFunctions(octaves)}
 
   void main() {
     vec3 displaced = position;
@@ -125,13 +125,13 @@ const planetVertexShader = `
   }
 `;
 
-const sunFragmentShader = `
+const sunFragmentShader = (octaves: number) => `
   uniform float uTime;
   varying vec3 vLocalPosition;
   varying vec3 vWorldNormal;
   varying vec3 vViewPosition;
 
-  ${noiseFunctions}
+  ${noiseFunctions(octaves)}
 
   void main() {
     vec3 spherePoint = normalize(vLocalPosition);
@@ -178,13 +178,98 @@ const sunFragmentShader = `
   }
 `;
 
-const coronaFragmentShader = `
+const lowEndSunFragmentShader = `
+  uniform float uTime;
+  varying vec3 vLocalPosition;
+  void main() {
+    vec3 p = normalize(vLocalPosition);
+    float flowA = sin(p.x * 16.0 + p.y * 7.0 + p.z * 11.0 + uTime * 0.05);
+    float flowB = sin(p.y * 19.0 - p.z * 9.0 + uTime * 0.035);
+    float cells = 0.5 + 0.5 * sin(flowA * 3.2 + flowB * 2.1);
+    float grain = 0.5 + 0.5 * sin(p.x * 57.0 + p.y * 31.0 + p.z * 43.0 + flowA);
+    vec3 deep = vec3(0.78, 0.055, 0.004);
+    vec3 orange = vec3(1.0, 0.24, 0.012);
+    vec3 gold = vec3(1.0, 0.70, 0.16);
+    vec3 plasma = mix(deep, orange, smoothstep(0.08, 0.92, cells));
+    plasma = mix(plasma, gold, smoothstep(0.58, 0.96, grain) * 0.48);
+    float spotA = 1.0 - smoothstep(0.035, 0.12, length((p.xz - vec2(-0.28, 0.28)) * vec2(1.0, 1.6)));
+    float spotB = 1.0 - smoothstep(0.025, 0.09, length((p.xz - vec2(0.34, -0.18)) * vec2(1.4, 1.0)));
+    plasma *= 1.0 - (spotA * 0.22 + spotB * 0.15);
+    gl_FragColor = vec4(plasma * (1.48 + grain * 0.18), 1.0);
+  }
+`;
+
+const lowEndCoronaFragmentShader = `
+  uniform float uTime;
+  varying vec3 vWorldNormal;
+  varying vec3 vViewPosition;
+  void main() {
+    vec3 normal = normalize(vWorldNormal);
+    vec3 viewDirection = normalize(vViewPosition);
+    float fresnel = 1.0 - max(dot(normal, viewDirection), 0.0);
+    float rim = pow(fresnel, 2.2);
+    float pulse = 0.88 + 0.12 * sin(uTime * 0.42 + normal.y * 5.0);
+    float alpha = rim * 0.075 * pulse;
+    vec3 color = mix(vec3(0.38, 0.025, 0.003), vec3(1.0, 0.30, 0.035), rim);
+    gl_FragColor = vec4(color * (0.32 + rim * 0.45), alpha);
+  }
+`;
+
+const lowEndPlanetFragmentShader = `
+  uniform float uTime;
+  uniform float uStyle;
+  uniform float uSeed;
+  uniform vec3 uBaseColor;
+  uniform vec3 uDetailColor;
+  uniform vec3 uSunPosition;
+  varying vec3 vLocalPosition;
+  varying vec3 vWorldPosition;
+  varying vec3 vWorldNormal;
+  varying vec3 vViewPosition;
+
+  void main() {
+    vec3 n = normalize(vLocalPosition);
+    vec3 surface = uBaseColor;
+    float patternA = sin(n.x * 7.0 + uSeed * 1.7) * sin(n.z * 8.0 - uSeed);
+    float patternB = sin(n.y * 19.0 + patternA * 2.0);
+    if (uStyle < 0.5) {
+      float mineral = 0.5 + 0.5 * patternA;
+      float grain = 0.5 + 0.5 * patternB;
+      surface = mix(uBaseColor * 0.72, uDetailColor, smoothstep(0.25, 0.78, mineral));
+      surface *= 0.84 + grain * 0.28;
+    } else if (uStyle < 1.5) {
+      float continents = smoothstep(-0.12, 0.34, patternA + sin(n.y * 4.0 + n.x * 3.0) * 0.22);
+      vec3 ocean = uBaseColor * vec3(0.48, 0.74, 1.24);
+      vec3 land = mix(uDetailColor * 0.68, uDetailColor * 1.2, 0.5 + 0.5 * patternB);
+      surface = mix(ocean, land, continents);
+      float ice = smoothstep(0.82, 0.96, abs(n.y));
+      surface = mix(surface, vec3(0.78, 0.88, 0.96), ice * 0.75);
+    } else {
+      float bands = 0.5 + 0.5 * sin((n.y + patternA * 0.08) * 32.0 + uSeed);
+      float turbulence = 0.85 + 0.15 * patternB;
+      surface = mix(uBaseColor * 0.66, uDetailColor * 1.12, smoothstep(0.18, 0.82, bands));
+      surface *= turbulence;
+    }
+
+    vec3 normal = normalize(vWorldNormal);
+    vec3 lightDirection = normalize(uSunPosition - vWorldPosition);
+    vec3 viewDirection = normalize(vViewPosition);
+    float diffuse = max(dot(normal, lightDirection), 0.0);
+    float rim = pow(1.0 - max(dot(normal, viewDirection), 0.0), 2.8);
+    float lighting = 0.25 + diffuse * 1.03;
+    surface *= lighting;
+    surface += uDetailColor * rim * 0.24;
+    gl_FragColor = vec4(surface, 1.0);
+  }
+`;
+
+const coronaFragmentShader = (octaves: number) => `
   uniform float uTime;
   varying vec3 vLocalPosition;
   varying vec3 vWorldNormal;
   varying vec3 vViewPosition;
 
-  ${noiseFunctions}
+  ${noiseFunctions(octaves)}
 
   void main() {
     vec3 p = normalize(vLocalPosition);
@@ -249,7 +334,7 @@ const atmosphereFragmentShader = `
   }
 `;
 
-const planetFragmentShader = `
+const planetFragmentShader = (octaves: number) => `
   uniform float uTime;
   uniform float uStyle;
   uniform float uSeed;
@@ -263,7 +348,7 @@ const planetFragmentShader = `
   varying vec3 vViewPosition;
   varying vec2 vUv;
 
-  ${noiseFunctions}
+  ${noiseFunctions(octaves)}
 
   void main() {
     vec3 n = normalize(vLocalPosition);
@@ -354,22 +439,28 @@ export interface PlanetSurfaceOptions {
   detailColor: string;
   style: "rocky" | "earth" | "bands";
   seed: number;
+  lowEnd?: boolean;
+  octaves?: number;
 }
 
-export function createSunSurfaceMaterial(): THREE.ShaderMaterial {
+export function createSunSurfaceMaterial(options: { lowEnd?: boolean; octaves?: number } = {}): THREE.ShaderMaterial {
+  const lowEnd = options.lowEnd ?? false;
+  const octaves = options.octaves ?? (lowEnd ? 2 : 5);
   return new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
-    vertexShader: sunVertexShader,
-    fragmentShader: sunFragmentShader,
+    vertexShader: lowEnd ? surfaceVertexShader : sunVertexShader(octaves),
+    fragmentShader: lowEnd ? lowEndSunFragmentShader : sunFragmentShader(octaves),
     side: THREE.FrontSide,
   });
 }
 
-export function createCoronaMaterial(): THREE.ShaderMaterial {
+export function createCoronaMaterial(options: { lowEnd?: boolean; octaves?: number } = {}): THREE.ShaderMaterial {
+  const lowEnd = options.lowEnd ?? false;
+  const octaves = options.octaves ?? (lowEnd ? 2 : 5);
   return new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
     vertexShader: surfaceVertexShader,
-    fragmentShader: coronaFragmentShader,
+    fragmentShader: lowEnd ? lowEndCoronaFragmentShader : coronaFragmentShader(octaves),
     side: THREE.BackSide,
     transparent: true,
     blending: THREE.AdditiveBlending,
@@ -412,6 +503,7 @@ export function createAtmosphereMaterial(color: string): THREE.ShaderMaterial {
 
 export function createPlanetSurfaceMaterial(options: PlanetSurfaceOptions): THREE.ShaderMaterial {
   const style = options.style === "rocky" ? 0 : options.style === "earth" ? 1 : 2;
+  const octaves = options.octaves ?? (options.lowEnd ? 2 : 5);
 
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -422,8 +514,8 @@ export function createPlanetSurfaceMaterial(options: PlanetSurfaceOptions): THRE
       uDetailColor: { value: new THREE.Color(options.detailColor) },
       uSunPosition: { value: new THREE.Vector3(0, 0, 0) },
     },
-    vertexShader: planetVertexShader,
-    fragmentShader: planetFragmentShader,
+    vertexShader: options.lowEnd ? surfaceVertexShader : planetVertexShader(octaves),
+    fragmentShader: options.lowEnd ? lowEndPlanetFragmentShader : planetFragmentShader(octaves),
     side: THREE.FrontSide,
   });
 }

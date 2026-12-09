@@ -1,0 +1,69 @@
+# CI/CD and production release controls
+
+## Automated workflow
+
+| Workflow | Trigger | Purpose |
+| --- | --- | --- |
+| `.github/workflows/ci.yml` | Pull requests to `main`, pushes to `main`, manual dispatch, weekly schedule | Dependency audit, ESLint, TypeScript checks, unit tests, production build, Chromium/WebKit/mobile Chromium tests |
+| `.github/workflows/production-smoke.yml` | Successful `CI` workflow completion on `main` | Waits for the live Vercel URL to serve the exact triggering commit, verifies headers and fingerprinted assets, then runs desktop and mobile Chromium tests against production |
+| `.github/workflows/release.yml` | Version tags (`v*`) | Re-verifies the release commit, audits/lints/type-checks/tests/builds, verifies the deployed commit, and publishes a release archive |
+
+The production build emits `/build-info.json`. Its commit field is populated from Vercel's `VERCEL_GIT_COMMIT_SHA` during Git deployments and from `GITHUB_SHA` in GitHub Actions. The production smoke script compares it with the CI run's full commit SHA. This prevents an HTTP 200 response from an older deployment being mistaken for the deployment being verified.
+
+Playwright runs with GitHub annotations and an HTML report in CI. Browser traces, failure screenshots, textual logs, test reports, and the production build are uploaded as workflow artifacts. CI artifacts are retained for 14 days; production and release verification artifacts for 30 days.
+
+## Required GitHub branch protection
+
+This is a repository setting and cannot be enforced by workflow YAML alone. In GitHub, open **Settings → Rules → Rulesets** (or **Settings → Branches → Branch protection rules**) and apply a ruleset to the `main` branch:
+
+1. Require a pull request before merging.
+2. Require status checks to pass before merging.
+3. Require these checks:
+   - `Quality gates`
+   - `Playwright browser tests (chromium)`
+   - `Playwright browser tests (webkit)`
+   - `Playwright browser tests (mobile-chromium)`
+4. Require branches to be up to date before merging if the repository's merge workflow can support the additional reruns.
+5. Block force pushes and branch deletion. Restrict bypass to the smallest possible set of administrators.
+
+The CI concurrency group is unique for every non-PR run, so main-branch verification runs are not cancelled by later pushes. New runs for the same pull request may supersede an older PR run.
+
+## Required Vercel Deployment Checks
+
+GitHub branch protection protects merges; Vercel Deployment Checks protect production promotion. Configure both.
+
+In the Solar System Vercel project, open **Settings → Build and Deployment → Deployment Checks**:
+
+1. Confirm the project is connected to the `ItsPinion/Solar-System` GitHub repository and that production automatic domain assignment is enabled.
+2. In **Settings → Environment Variables**, ensure Vercel's **Automatically expose System Environment Variables** option is enabled. The production build uses `VERCEL_GIT_COMMIT_SHA` to stamp `build-info.json`; without it, exact-commit verification will fail safely.
+3. Add the native **Lint** and **Typecheck** checks for the **Production** environment and mark them required.
+4. Add the GitHub Actions check runs for the CI workflow. Require `Quality gates` and all three browser-matrix checks before promotion.
+5. Do not use Force Promote to bypass failed checks during routine releases.
+
+Vercel builds the production deployment, waits for the required deployment checks, and only then assigns the production domain. The separate `Production deployment verification` workflow runs after the CI workflow completes and verifies that the public production URL serves the same commit SHA before testing the deployed application.
+
+## Local commands
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run test:e2e
+npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app
+```
+
+To verify a particular deployed commit, supply its full SHA:
+
+```bash
+EXPECTED_COMMIT_SHA=<40-character-commit-sha> npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app
+```
+
+The live-site check validates the production HTML response, the expected build commit, Vercel CDN routing, security headers, fingerprinted JavaScript/CSS asset availability, immutable asset caching, and repeated homepage availability. The production Playwright run additionally verifies that the page initializes WebGL and completes its application boot without browser errors.
+
+## External configuration status
+
+The CI runners use Node.js 26 to match the Vercel project's configured Node.js 26.x build runtime.
+
+Workflow files and local scripts are version-controlled. GitHub branch protection and Vercel Deployment Checks are managed in their respective dashboards, not by these workflow files. They must be enabled and verified in the repository/project settings before Phase 4's merge/deployment gates can be considered fully active.

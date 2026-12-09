@@ -29,6 +29,12 @@ const searchPanel = document.querySelector<HTMLElement>("#search-panel")!;
 const layersPanel = document.querySelector<HTMLElement>("#layers-panel");
 const helpToggle = document.querySelector<HTMLButtonElement>("#help-toggle");
 const instructionPanel = document.querySelector<HTMLElement>("#instruction-panel");
+const qualityToggle = document.querySelector<HTMLButtonElement>("#quality-toggle")!;
+const qualityPanel = document.querySelector<HTMLElement>("#quality-panel")!;
+const qualityClose = document.querySelector<HTMLButtonElement>("#quality-close")!;
+const qualityApply = document.querySelector<HTMLButtonElement>("#quality-apply")!;
+const qualityFeedback = document.querySelector<HTMLParagraphElement>("#quality-feedback")!;
+const qualityRadios = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="quality-preset"]'));
 const searchInput = document.querySelector<HTMLInputElement>("#object-search")!;
 const searchResults = document.querySelector<HTMLDivElement>("#search-results")!;
 const searchSummary = document.querySelector<HTMLParagraphElement>("#search-summary")!;
@@ -59,6 +65,74 @@ if (!appRoot || !canvas || !statusLabel || !statusDot || !centerHint || !resetBu
 // Scene and camera
 // -----------------------------------------------------------------------------
 
+const QUALITY_STORAGE_KEY = "solar-system-quality";
+const qualityProfiles = {
+  low: {
+    antialias: false, maxPixelRatio: 0.9, minimumRenderScale: 0.55,
+    starCount: 2200, starGlowProbability: 0.045,
+    sunSegments: [80, 56], coronaSegments: [48, 32],
+    prominenceCount: 4, prominenceSegments: 20,
+    solarRayCount: 6, solarRaySegments: 10,
+    planetSegments: [[20, 14], [32, 22], [48, 32]], initialPlanetLod: 1, maxPlanetLod: 2,
+    atmosphereSegments: 28, shaderOctaves: 2, lightweightShaders: true,
+    detailScale: 0.55, moonletScale: 0.12,
+    solarEffectUpdateInterval: 1 / 30, extendedUpdateInterval: 1 / 30,
+    cinematic: false,
+  },
+  medium: {
+    antialias: true, maxPixelRatio: 1.25, minimumRenderScale: 0.65,
+    starCount: 3200, starGlowProbability: 0.07,
+    sunSegments: [112, 80], coronaSegments: [80, 56],
+    prominenceCount: 7, prominenceSegments: 28,
+    solarRayCount: 11, solarRaySegments: 16,
+    planetSegments: [[22, 16], [34, 24], [52, 36], [80, 54]], initialPlanetLod: 2, maxPlanetLod: 3,
+    atmosphereSegments: 48, shaderOctaves: 3, lightweightShaders: false,
+    detailScale: 0.82, moonletScale: 0.65,
+    solarEffectUpdateInterval: 1 / 45, extendedUpdateInterval: 1 / 45,
+    cinematic: true,
+  },
+  high: {
+    // High restores full detail and antialiasing on desktop and mobile.
+    antialias: true, maxPixelRatio: 1.75, minimumRenderScale: 0.8,
+    starCount: 4200, starGlowProbability: 0.09,
+    sunSegments: [128, 96], coronaSegments: [96, 72],
+    prominenceCount: 9, prominenceSegments: 34,
+    solarRayCount: 14, solarRaySegments: 18,
+    planetSegments: [[24, 16], [36, 24], [60, 40], [96, 64]], initialPlanetLod: 3, maxPlanetLod: 3,
+    atmosphereSegments: 64, shaderOctaves: 5, lightweightShaders: false,
+    detailScale: 1, moonletScale: 1,
+    solarEffectUpdateInterval: 0, extendedUpdateInterval: 0,
+    cinematic: true,
+  },
+  ultra: {
+    antialias: true, maxPixelRatio: 2.25, minimumRenderScale: 0.85,
+    starCount: 6200, starGlowProbability: 0.11,
+    sunSegments: [160, 120], coronaSegments: [128, 88],
+    prominenceCount: 12, prominenceSegments: 42,
+    solarRayCount: 18, solarRaySegments: 22,
+    planetSegments: [[28, 20], [44, 30], [72, 48], [120, 80]], initialPlanetLod: 3, maxPlanetLod: 3,
+    atmosphereSegments: 88, shaderOctaves: 6, lightweightShaders: false,
+    detailScale: 1.15, moonletScale: 1,
+    solarEffectUpdateInterval: 0, extendedUpdateInterval: 0,
+    cinematic: true,
+  },
+} as const;
+
+type QualityPresetName = keyof typeof qualityProfiles;
+
+function readQualityPreset(): QualityPresetName {
+  try {
+    const saved = window.localStorage.getItem(QUALITY_STORAGE_KEY);
+    if (saved === "low" || saved === "medium" || saved === "high" || saved === "ultra") return saved;
+  } catch {
+    // Storage may be disabled; the original high-quality default still works.
+  }
+  return "high";
+}
+
+const qualityPresetName = readQualityPreset();
+const quality = qualityProfiles[qualityPresetName];
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x030711);
 
@@ -70,12 +144,11 @@ const camera = new THREE.PerspectiveCamera(
 );
 camera.position.set(9, 18, 30);
 
-const isCompactDevice = window.matchMedia("(max-width: 760px)").matches;
 let renderer: THREE.WebGLRenderer;
 try {
   renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: !isCompactDevice,
+    antialias: quality.antialias,
     alpha: false,
     powerPreference: "high-performance",
     stencil: false,
@@ -89,12 +162,10 @@ try {
   console.error("WebGL 2 initialization failed:", error);
   throw error;
 }
-const reportedDeviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-const hardwareThreads = navigator.hardwareConcurrency || 4;
-const isLowEndDevice = isCompactDevice
-  || (reportedDeviceMemory !== undefined && reportedDeviceMemory <= 4)
-  || hardwareThreads <= 2;
-const basePixelRatio = Math.min(window.devicePixelRatio || 1, isLowEndDevice ? 1.15 : 1.75);
+const basePixelRatio = Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio);
+const minimumRenderScale = quality.minimumRenderScale;
+const solarEffectUpdateInterval = quality.solarEffectUpdateInterval;
+const extendedUpdateInterval = quality.extendedUpdateInterval;
 let adaptiveRenderScale = 1;
 renderer.setPixelRatio(basePixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -152,11 +223,8 @@ type CinematicSpace = {
 
 let cinematicSpace: CinematicSpace | null = null;
 
-// Post-processing is a visual enhancement, so load it separately from the
-// core scene. The scene remains usable while the cinematic chunk downloads.
-// The post-processing stack performs multiple full-screen shader passes, so
-// skip it on constrained devices and keep the standard renderer available.
-if (!isLowEndDevice) void import("./cinematic")
+// Load post-processing according to the user's selected quality preset.
+if (quality.cinematic) void import("./cinematic")
   .then(({ createCinematicSpace }) => {
     cinematicSpace = createCinematicSpace(scene, camera, renderer);
     cinematicSpace.resize(
@@ -173,8 +241,8 @@ if (!isLowEndDevice) void import("./cinematic")
 // Deep-space star field
 // -----------------------------------------------------------------------------
 
-// Reduce background particle work on compact or memory-constrained devices.
-const STAR_COUNT = isLowEndDevice ? 2200 : 4200;
+// Background particle density follows the selected quality preset.
+const STAR_COUNT = quality.starCount;
 const starHomePositions = new Float32Array(STAR_COUNT * 3);
 const starPulsePhase = new Float32Array(STAR_COUNT);
 const starPulseFrequency = new Float32Array(STAR_COUNT);
@@ -242,7 +310,7 @@ function createStarField(): {
     colors[offset + 2] = blue;
 
     // Reserve a small subset for larger additive glow halos.
-    if (Math.random() < 0.09) {
+    if (Math.random() < quality.starGlowProbability) {
       starGlowIndexByStar[i] = glowPositions.length / 3;
       glowPositions.push(x, y, z);
       glowColors.push(red, green, blue);
@@ -532,16 +600,24 @@ const sunAxis = new THREE.Group();
 sunAxis.rotation.z = THREE.MathUtils.degToRad(7.25);
 solarSystem.add(sunAxis);
 
-const sunSurfaceMaterial = createSunSurfaceMaterial();
+const sunSurfaceMaterial = createSunSurfaceMaterial({
+  lowEnd: quality.lightweightShaders,
+  octaves: quality.shaderOctaves,
+});
+const [sunWidthSegments, sunHeightSegments] = quality.sunSegments;
 const sunMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(SUN_RADIUS, 128, 96),
+  new THREE.SphereGeometry(SUN_RADIUS, sunWidthSegments, sunHeightSegments),
   sunSurfaceMaterial,
 );
 
 // A separate animated corona shell adds turbulent plasma around the photosphere.
-const coronaMaterial = createCoronaMaterial();
+const coronaMaterial = createCoronaMaterial({
+  lowEnd: quality.lightweightShaders,
+  octaves: quality.shaderOctaves,
+});
+const [coronaWidthSegments, coronaHeightSegments] = quality.coronaSegments;
 const coronaMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(SUN_RADIUS * 1.055, 96, 72),
+  new THREE.SphereGeometry(SUN_RADIUS * 1.055, coronaWidthSegments, coronaHeightSegments),
   coronaMaterial,
 );
 coronaMesh.renderOrder = 2;
@@ -573,8 +649,8 @@ interface SolarProminence {
 
 const prominences: SolarProminence[] = [];
 const prominenceMaterials: THREE.ShaderMaterial[] = [];
-const PROMINENCE_SEGMENTS = 34;
-const PROMINENCE_COUNT = 9;
+const PROMINENCE_SEGMENTS = quality.prominenceSegments;
+const PROMINENCE_COUNT = quality.prominenceCount;
 
 // Distribute eruption points over the complete 3D photosphere, not a
 // camera-facing hemisphere. A Fibonacci sequence keeps the initial points spread
@@ -776,8 +852,8 @@ interface SolarRay {
 }
 
 const solarRays: SolarRay[] = [];
-const SOLAR_RAY_COUNT = 14;
-const SOLAR_RAY_SEGMENTS = 18;
+const SOLAR_RAY_COUNT = quality.solarRayCount;
+const SOLAR_RAY_SEGMENTS = quality.solarRaySegments;
 
 function createSolarRay(index: number): void {
   const direction = randomSolarSurfaceDirection(
@@ -1031,18 +1107,16 @@ for (const config of planetConfigs) {
     detailColor: config.detail,
     style: config.textureStyle,
     seed: planetConfigs.indexOf(config) + 1,
+    lowEnd: quality.lightweightShaders,
+    octaves: quality.shaderOctaves,
   });
   planetSurfaceMaterials.push(planetMaterial);
 
-  const planetGeometries = [
-    new THREE.SphereGeometry(config.radius, 24, 16),
-    new THREE.SphereGeometry(config.radius, 36, 24),
-    new THREE.SphereGeometry(config.radius, 60, 40),
-    new THREE.SphereGeometry(config.radius, 96, 64),
-  ];
-  // Constrained devices start at medium detail rather than uploading the
-  // highest-tessellation meshes before the first LOD update.
-  const initialPlanetLod = isLowEndDevice ? 2 : 3;
+  const planetSegments = quality.planetSegments as ReadonlyArray<readonly [number, number]>;
+  const planetGeometries = planetSegments.map(([widthSegments, heightSegments]) =>
+    new THREE.SphereGeometry(config.radius, widthSegments, heightSegments),
+  );
+  const initialPlanetLod = quality.initialPlanetLod;
   const planet = new THREE.Mesh(planetGeometries[initialPlanetLod]!, planetMaterial);
   planetLodEntries.push({ mesh: planet, geometries: planetGeometries, level: initialPlanetLod });
   planet.userData.celestialName = config.name;
@@ -1064,8 +1138,9 @@ for (const config of planetConfigs) {
   if (atmosphereColor) {
     const atmosphereMaterial = createAtmosphereMaterial(atmosphereColor);
     planetAtmosphereMaterials.push(atmosphereMaterial);
+    const atmosphereSegments = quality.atmosphereSegments;
     const atmosphereShell = new THREE.Mesh(
-      new THREE.SphereGeometry(config.radius * 1.075, 64, 48),
+      new THREE.SphereGeometry(config.radius * 1.075, atmosphereSegments, Math.round(atmosphereSegments * 0.75)),
       atmosphereMaterial,
     );
     atmosphereShell.renderOrder = 1;
@@ -1454,6 +1529,45 @@ helpToggle?.addEventListener("click", () => {
   setWorkspaceMode(isOpen ? "explore" : "guide");
 });
 
+let pendingQualityPreset: QualityPresetName = qualityPresetName;
+const qualityNames: Record<QualityPresetName, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  ultra: "Ultra",
+};
+qualityFeedback.textContent = `Current preset: ${qualityNames[qualityPresetName]}`;
+
+qualityRadios.forEach((radio) => {
+  radio.checked = radio.value === qualityPresetName;
+  radio.addEventListener("change", () => {
+    if (!radio.checked) return;
+    pendingQualityPreset = radio.value as QualityPresetName;
+    qualityApply.disabled = pendingQualityPreset === qualityPresetName;
+    qualityFeedback.textContent = pendingQualityPreset === qualityPresetName
+      ? `Current preset: ${qualityNames[qualityPresetName]}`
+      : `${qualityNames[pendingQualityPreset]} selected. Apply to reload the scene.`;
+  });
+});
+
+function setQualityPanelOpen(open: boolean): void {
+  qualityPanel.hidden = !open;
+  qualityToggle.setAttribute("aria-expanded", String(open));
+  qualityToggle.classList.toggle("is-active", open);
+}
+
+qualityToggle.addEventListener("click", () => setQualityPanelOpen(qualityPanel.hidden));
+qualityClose.addEventListener("click", () => setQualityPanelOpen(false));
+qualityApply.addEventListener("click", () => {
+  try {
+    window.localStorage.setItem(QUALITY_STORAGE_KEY, pendingQualityPreset);
+    qualityFeedback.textContent = `Applying ${qualityNames[pendingQualityPreset]} quality…`;
+    window.location.reload();
+  } catch {
+    qualityFeedback.textContent = "Browser storage is unavailable; this preset could not be saved.";
+  }
+});
+
 layersPanel!.querySelectorAll<HTMLInputElement>("[data-layer]").forEach((control) => {
   const layerName = control.dataset.layer as keyof ExtendedSolarSystem["layers"] | undefined;
   if (!layerName) return;
@@ -1463,8 +1577,13 @@ layersPanel!.querySelectorAll<HTMLInputElement>("[data-layer]").forEach((control
 });
 
 void import("./populations").then(({ createExtendedSolarSystem }) => {
-  const initializePopulations = () => {
-    extendedSystem = createExtendedSolarSystem(solarSystem, orbitingPlanets);
+  const initializePopulations = async () => {
+    extendedSystem = await createExtendedSolarSystem(
+      solarSystem,
+      orbitingPlanets,
+      quality.detailScale,
+      quality.moonletScale,
+    );
     searchableObjects.push(...extendedSystem.searchableObjects);
     searchableObjects.sort((a, b) => a.name.localeCompare(b.name));
     renderSearchResults();
@@ -1484,10 +1603,19 @@ void import("./populations").then(({ createExtendedSolarSystem }) => {
   const idleWindow = window as Window & {
     requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;
   };
+  const startPopulationInitialization = () => {
+    void initializePopulations().catch((error: unknown) => {
+      console.error("Extended Solar System populations could not be initialized.", error);
+      if (populationSummary) {
+        populationSummary.textContent = "Extended object catalogue unavailable; core planets remain interactive.";
+      }
+    });
+  };
+
   if (idleWindow.requestIdleCallback) {
-    idleWindow.requestIdleCallback(initializePopulations, { timeout: 1800 });
+    idleWindow.requestIdleCallback(startPopulationInitialization, { timeout: 1800 });
   } else {
-    window.setTimeout(initializePopulations, 120);
+    window.setTimeout(startPopulationInitialization, 120);
   }
 }).catch((error: unknown) => {
   console.error("Extended Solar System populations could not be loaded.", error);
@@ -1895,6 +2023,9 @@ let nearestPlanetDistance = Number.POSITIVE_INFINITY;
 let simulationPaused = false;
 let simulationSpeedMultiplier = 1;
 let simulationTime = 0;
+let lastSolarEffectUpdateTimestamp = 0;
+let lastExtendedUpdateTimestamp = 0;
+let accumulatedExtendedDelta = 0;
 
 function updateSimulationControls(): void {
   simulationToggle.textContent = simulationPaused ? "Resume" : "Pause";
@@ -1933,6 +2064,7 @@ function applySimulationTime(): void {
   updateDynamicSurface(coronaMaterial, simulationTime);
   updateSolarProminences(simulationTime);
   updateSolarRays(simulationTime);
+  lastSolarEffectUpdateTimestamp = performance.now();
   for (const material of prominenceMaterials) updateDynamicSurface(material, simulationTime);
   for (const material of planetSurfaceMaterials) updateDynamicSurface(material, simulationTime);
   for (const material of planetAtmosphereMaterials) updateDynamicSurface(material, simulationTime);
@@ -1961,6 +2093,8 @@ interface SolarSystemPerformanceSnapshot {
   extendedCatalogueReady: boolean;
   adaptiveRenderScale: number;
   cinematicEnabled: boolean;
+  qualityPreset: QualityPresetName;
+  minimumRenderScale: number;
   planetLodLevels: number[];
   cameraDistance: number;
   frameCounter: number;
@@ -1986,6 +2120,8 @@ Object.defineProperty(window, "__solarSystemPerformance", {
     extendedCatalogueReady: extendedSystem !== null,
     adaptiveRenderScale,
     cinematicEnabled: cinematicSpace !== null,
+    qualityPreset: qualityPresetName,
+    minimumRenderScale,
     planetLodLevels: planetLodEntries.map((entry) => entry.level),
     cameraDistance: Number(camera.position.distanceTo(controls.target).toFixed(2)),
     frameCounter,
@@ -2026,16 +2162,19 @@ function animate(): void {
   if (delta > 0) simulationTimeLabel.textContent = formatSimulationTime(simulationTime);
   const elapsedTime = simulationTime;
 
-  // Render procedural surfaces continuously; elapsed simulation time controls all motion.
+  // CPU-side solar ribbons follow the selected preset's update cadence.
+  // Their shader materials and the rest of the scene continue to render normally.
   sunMesh.rotation.y += delta * 0.22;
   updateDynamicSurface(sunSurfaceMaterial, elapsedTime);
   updateDynamicSurface(coronaMaterial, elapsedTime);
-  for (const material of prominenceMaterials) {
-    updateDynamicSurface(material, elapsedTime);
+  const solarEffectUpdateNow = performance.now();
+  if (solarEffectUpdateInterval === 0 || solarEffectUpdateNow - lastSolarEffectUpdateTimestamp >= solarEffectUpdateInterval * 1000) {
+    for (const material of prominenceMaterials) updateDynamicSurface(material, elapsedTime);
+    updateFlareCameraDirection();
+    updateSolarProminences(elapsedTime);
+    updateSolarRays(elapsedTime);
+    lastSolarEffectUpdateTimestamp = solarEffectUpdateNow;
   }
-  updateFlareCameraDirection();
-  updateSolarProminences(elapsedTime);
-  updateSolarRays(elapsedTime);
 
   solarSystem.getWorldPosition(sunWorldPosition);
   for (const material of planetSurfaceMaterials) {
@@ -2086,10 +2225,17 @@ function animate(): void {
 
   }
 
-  extendedSystem?.update(delta, elapsedTime);
+  // Secondary populations follow the cadence selected by the active preset.
+  // Accumulated delta preserves simulation speed when updates are throttled.
+  accumulatedExtendedDelta += delta;
+  const extendedUpdateNow = performance.now();
+  if (extendedSystem && (extendedUpdateInterval === 0 || extendedUpdateNow - lastExtendedUpdateTimestamp >= extendedUpdateInterval * 1000)) {
+    extendedSystem.update(accumulatedExtendedDelta, elapsedTime);
+    accumulatedExtendedDelta = 0;
+    lastExtendedUpdateTimestamp = extendedUpdateNow;
+  }
 
-  // Star shimmer is evaluated per vertex on the GPU. This avoids rewriting
-  // 4,200 RGB values plus the glow subset every animation frame.
+  // Star shimmer is evaluated per vertex on the GPU, avoiding per-frame CPU color writes.
   starPulseUniforms.time.value = elapsedTime;
   starGlowPulseUniforms.time.value = elapsedTime;
 
@@ -2176,7 +2322,7 @@ function animate(): void {
       const distance = camera.position.distanceTo(currentTrackedPosition);
       nearestPlanetDistance = Math.min(nearestPlanetDistance, distance);
       const distanceLevel = distance < 18 ? 3 : distance < 55 ? 2 : distance < 145 ? 1 : 0;
-      const nextLevel = Math.min(isLowEndDevice ? 2 : 3, distanceLevel);
+      const nextLevel = Math.min(quality.maxPlanetLod, distanceLevel);
       if (nextLevel !== entry.level) {
         entry.mesh.geometry = entry.geometries[nextLevel]!;
         entry.level = nextLevel;
@@ -2189,8 +2335,8 @@ function animate(): void {
   const now = performance.now();
   if (frameCounter > 90 && now - lastQualityAdjustment > 2500) {
     const previousScale = adaptiveRenderScale;
-    if (smoothedFrameTime > 23 && adaptiveRenderScale > 0.85) {
-      adaptiveRenderScale = Math.max(0.85, adaptiveRenderScale - 0.05);
+    if (smoothedFrameTime > 23 && adaptiveRenderScale > minimumRenderScale) {
+      adaptiveRenderScale = Math.max(minimumRenderScale, adaptiveRenderScale - 0.05);
     } else if (smoothedFrameTime < 15 && adaptiveRenderScale < 1) {
       adaptiveRenderScale = Math.min(1, adaptiveRenderScale + 0.05);
     }
@@ -2203,7 +2349,7 @@ function animate(): void {
     }
   }
 
-  updateSelectedObjectTelemetry();
+  if (!objectInfoPanel.hidden) updateSelectedObjectTelemetry();
   if (cinematicSpace) {
     cinematicSpace.update(elapsedTime);
     cinematicSpace.render();
