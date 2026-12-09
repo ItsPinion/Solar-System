@@ -17,14 +17,14 @@
   },
   "dependencies": {
     "@sentry/browser": "^11.25.0",
-    "three": "0.181.2"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.65.2",
     "@types/node": "^22.20.7",
-    "@types/three": "0.181.0",
+    "@types/three": "0.187.0",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
     "terser": "5.51.4",
