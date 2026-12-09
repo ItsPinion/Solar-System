@@ -85,14 +85,23 @@ for (const directive of [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
-  "connect-src 'self' https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io",
   "worker-src 'self' blob:",
 ]) {
   if (!csp.includes(directive)) throw new Error(`CSP is missing directive: ${directive}`);
 }
-const cspWithoutSentryIngest = csp.replace(/https:\/\/\*\.ingest\.(?:us\.|de\.)?sentry\.io/g, "");
-if (cspWithoutSentryIngest.includes("*") || csp.includes("'unsafe-eval'")) {
-  throw new Error("CSP contains an unapproved wildcard source or unsafe-eval");
+const connectSourceDirective = csp.split(";").map((part) => part.trim())
+  .find((part) => part.startsWith("connect-src "));
+if (!connectSourceDirective) throw new Error("CSP is missing the connect-src directive");
+const connectSources = connectSourceDirective.slice("connect-src ".length).trim().split(/\s+/);
+const allowedConnectSources = new Set([
+  "'self'",
+  "https://*.ingest.sentry.io",
+  "https://*.ingest.us.sentry.io",
+  "https://*.ingest.de.sentry.io",
+]);
+const unapprovedConnectSources = connectSources.filter((source) => !allowedConnectSources.has(source));
+if (!connectSources.includes("'self'") || unapprovedConnectSources.length || csp.includes("'unsafe-eval'")) {
+  throw new Error("CSP contains a missing self source, an unapproved connect-src host, or unsafe-eval");
 }
 if (!/max-age=31536000/.test(response.headers.get("strict-transport-security") ?? "")) {
   throw new Error("Strict-Transport-Security must enforce at least one year");

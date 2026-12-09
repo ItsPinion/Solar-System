@@ -5,6 +5,7 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 ### Added
+- A documented final release verification gate covering tests, security, production deployment, browser/device coverage, WebGL recovery, performance, headers, monitoring and release documentation.
 - Browser error monitoring hooks for uncaught exceptions, unhandled promise rejections, failed page assets, and WebGL initialization/context-loss failures (activated with `VITE_SENTRY_DSN`).
 - A scheduled production uptime monitor that checks deployment identity, SPA fallback and built assets, and opens/closes a deduplicated GitHub incident issue.
 - A public GitHub issue form for user-reported incidents and a production operations runbook covering deployment, rollback, recovery, releases and maintenance cadence.
