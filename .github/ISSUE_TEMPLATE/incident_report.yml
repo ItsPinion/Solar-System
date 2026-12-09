@@ -1,0 +1,56 @@
+name: Report an issue
+description: Report a production problem or unexpected application behavior
+title: "[user report] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. This issue is public. Do not include passwords, personal data, private URLs, access tokens, or other secrets.
+  - type: dropdown
+    id: category
+    attributes:
+      label: Problem category
+      options:
+        - Application unavailable
+        - WebGL / graphics problem
+        - Rendering or performance problem
+        - Broken or missing content
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the visible problem and when it occurred.
+      placeholder: The page displayed ...
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the steps that led to the problem, if known.
+    validations:
+      required: false
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Firefox 135, Chrome 157, Safari 18 ...
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: Device / operating system
+      placeholder: Desktop Linux, iPhone / iOS ...
+    validations:
+      required: false
+  - type: textarea
+    id: console
+    attributes:
+      label: Relevant error message (optional)
+      description: Paste only sanitized error text. Remove URLs with private query strings and any personal information.
+    validations:
+      required: false

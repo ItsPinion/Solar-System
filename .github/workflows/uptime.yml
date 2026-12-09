@@ -1,0 +1,84 @@
+name: Production uptime monitor
+
+on:
+  schedule:
+    # Run away from the top of the hour, when GitHub reports more schedule delays.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Production deployment verification"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: production-uptime-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    name: Check public production health
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out monitoring script
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 26
+      - name: Verify production with bounded retries
+        env:
+          PRODUCTION_URL: https://solar-system-itspinions-projects.vercel.app
+        run: |
+          for attempt in 1 2 3; do
+            if node scripts/monitor-production.mjs; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Health check failed; retrying in 10 seconds ($attempt/3)."
+              sleep 10
+            fi
+          done
+          exit 1
+      - name: Open a production incident issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          incident_number="$(gh api "/repos/${GITHUB_REPOSITORY}/issues?state=open&per_page=100" --jq '.[] | select((.body // "") | contains("<!-- production-uptime-incident -->")) | .number' | head -n 1)"
+          if [ -n "$incident_number" ]; then
+            echo "Production incident is already tracked in issue #$incident_number."
+            exit 0
+          fi
+          cat > "$RUNNER_TEMP/production-incident.md" <<EOF
+          <!-- production-uptime-incident -->
+          ## Automated production health alert
+
+          The scheduled production monitor could not verify the public Solar System application after three attempts.
+
+          - **Production URL:** https://solar-system-itspinions-projects.vercel.app
+          - **Detected (UTC):** $(date -u +'%Y-%m-%d %H:%M:%S')
+          - **Commit checked:** ${GITHUB_SHA}
+          - **Workflow run:** ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+          Review the workflow log, Sentry events (when configured), and the Vercel deployment before closing this incident.
+          EOF
+          gh issue create --title "Production availability incident" --body-file "$RUNNER_TEMP/production-incident.md"
+      - name: Close the production incident after recovery
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          incident_number="$(gh api "/repos/${GITHUB_REPOSITORY}/issues?state=open&per_page=100" --jq '.[] | select((.body // "") | contains("<!-- production-uptime-incident -->")) | .number' | head -n 1)"
+          if [ -n "$incident_number" ]; then
+            gh issue close "$incident_number" --comment "Production health checks have passed again. Recovery verified by workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Investigate the incident timeline before treating the root cause as resolved."
+          else
+            echo "No open production availability incident to close."
+          fi

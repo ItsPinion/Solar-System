@@ -34,10 +34,11 @@
         <div class="fallback-mark" aria-hidden="true">◎</div>
         <p class="panel-kicker">GRAPHICS REQUIREMENT</p>
         <h2 id="webgl-fallback-title">3D rendering is unavailable</h2>
-        <p>This browser could not create a WebGL 2 graphics context, which the interactive scene needs to render.</p>
+        <p id="webgl-fallback-message">This browser could not create a WebGL 2 graphics context, which the interactive scene needs to render.</p>
         <div class="fallback-help"><strong>Try these steps</strong><ul><li>Use a current version of Chrome, Edge, Firefox or Safari.</li><li>Enable hardware acceleration in your browser settings.</li><li>Update your graphics driver, then restart the browser.</li><li>Try another browser or device with WebGL 2 support.</li></ul></div>
         <a class="fallback-action" href="/">Reload application</a>
         <a class="fallback-link" href="https://get.webgl.org/webgl2/">Check WebGL 2 support</a>
+        <a class="fallback-link" href="https://github.com/ItsPinion/Solar-System/issues/new?template=incident_report.yml" target="_blank" rel="noopener noreferrer">Report this problem</a>
       </section>
       <p id="keyboard-help" class="visually-hidden">Keyboard: press slash to focus object search, Escape to close panels, Space to pause or resume, and R to reset the scene.</p>
 
@@ -227,7 +228,7 @@
           <span class="separator">·</span>
           <span class="muted">PLANETS / MOONS / SMALL BODIES / SPACECRAFT</span>
         </div>
-        <div class="footer-caption">DRAG TO EXPLORE <span>•</span> SELECT TO INSPECT</div>
+        <div class="footer-caption"><span>DRAG TO EXPLORE · SELECT TO INSPECT</span><a class="footer-report-link" href="https://github.com/ItsPinion/Solar-System/issues/new?template=incident_report.yml" target="_blank" rel="noopener noreferrer">Report an issue</a></div>
       </footer>
 
       <div class="center-hint" id="center-hint">

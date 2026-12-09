@@ -69,6 +69,7 @@ test("shows a dedicated recovery screen when WebGL 2 is unavailable", async ({ p
   await expect(page.locator("#webgl-fallback")).toBeVisible();
   await expect(page.getByRole("heading", { name: "3D rendering is unavailable" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Check WebGL 2 support" })).toHaveAttribute("href", "https://get.webgl.org/webgl2/");
+  await expect(page.getByRole("link", { name: "Report this problem" })).toHaveAttribute("href", /issues\/new\?template=incident_report\.yml/);
   await expect(page.locator("#status-label")).toHaveText("WEBGL UNAVAILABLE");
 });
 
@@ -487,12 +488,15 @@ test("recovers the application UI after a WebGL context is restored", async ({ p
   });
   await expect(page.locator("#app-state")).not.toHaveClass(/is-hidden/);
   await expect(page.locator("#app-state-message")).toContainText("Graphics context lost");
+  await expect(page.locator("#webgl-fallback")).toBeVisible();
+  await expect(page.locator("#webgl-fallback-message")).toContainText("lost the active WebGL 2 graphics context");
   await expect(page.locator("#status-label")).toHaveText("RENDER ERROR");
 
   await page.locator("#scene-canvas").evaluate((canvas: HTMLCanvasElement) => {
     canvas.dispatchEvent(new Event("webglcontextrestored"));
   });
   await expect(page.locator("#app-state")).toHaveClass(/is-hidden/);
+  await expect(page.locator("#webgl-fallback")).toBeHidden();
   await expect(page.locator("#app-state")).not.toHaveClass(/is-error/);
   await expect(page.locator("#status-label")).not.toHaveText("RENDER ERROR");
 });

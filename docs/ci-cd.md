@@ -4,8 +4,9 @@
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | Pull requests to `main`, pushes to `main`, manual dispatch, weekly schedule | Dependency audit, ESLint, TypeScript checks, unit tests, production build, Chromium/WebKit/mobile Chromium tests |
-| `.github/workflows/production-smoke.yml` | Successful `CI` workflow completion on `main` | Waits for the live Vercel URL to serve the exact triggering commit, verifies headers and fingerprinted assets, then runs desktop and mobile Chromium tests against production |
+| `.github/workflows/ci.yml` | Pull requests to `main`, pushes to `main`, manual dispatch, weekly schedule | Dependency audit, ESLint, TypeScript checks, unit tests, production build, and desktop Chromium/Firefox/WebKit plus mobile Chromium/WebKit tests |
+| `.github/workflows/production-smoke.yml` | Successful `CI` workflow completion on `main` | Waits for the live Vercel URL to serve the exact triggering commit, verifies headers and fingerprinted assets, then runs all five Playwright browser projects against production |
+| `.github/workflows/uptime.yml` | Every 15 minutes, manual dispatch, successful production-verification runs | Checks the live homepage, build identity, SPA deep links and fingerprinted assets; opens a deduplicated GitHub incident issue on persistent failure and closes it after recovery |
 | `.github/workflows/release.yml` | Version tags (`v*`) | Re-verifies the release commit, audits/lints/type-checks/tests/builds, verifies the deployed commit, and publishes a release archive |
 
 The production build emits `/build-info.json`. Its commit field is populated from Vercel's `VERCEL_GIT_COMMIT_SHA` during Git deployments and from `GITHUB_SHA` in GitHub Actions. The production smoke script compares it with the CI run's full commit SHA. This prevents an HTTP 200 response from an older deployment being mistaken for the deployment being verified.
@@ -52,19 +53,25 @@ npm test
 npm run build
 npm run test:e2e
 npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app
+npm run monitor:production
 ```
 
 To verify a particular deployed commit, supply its full SHA:
 
 ```bash
 EXPECTED_COMMIT_SHA=<40-character-commit-sha> npm run verify:deployment -- https://solar-system-itspinions-projects.vercel.app
+npm run monitor:production
 ```
 
 The live-site check validates the production HTML response, the expected build commit, HTTP-to-HTTPS redirect, Vercel CDN routing, security headers, SPA deep-link fallback, fingerprinted JavaScript/CSS asset availability and MIME types, immutable asset caching, Brotli/gzip compression, and repeated homepage availability. Browser tests also exercise direct navigation, refresh, and a clean storage/cookie session.
 
+## Phase 6 monitoring configuration
+
+Browser error reporting uses the Sentry Browser SDK and is enabled only when `VITE_SENTRY_DSN` is supplied at build time. The DSN is a public ingest identifier; do not use a Sentry auth token in a `VITE_` variable. Configure the DSN in Vercel's Production environment and redeploy to activate exception, rejected-promise, asset-load and WebGL failure telemetry. The CSP allows only Sentry's regional ingest subdomains. See [the production operations runbook](operations.md) for activation, issue alerts, user reports and recovery steps.
+
 ## Phase 5 production configuration
 
-The application is a static Vite SPA. It has no server-side runtime configuration and no application-specific production secrets, so the Vercel project intentionally has no user-defined environment variables. Vercel system environment variables are exposed at build time so VERCEL_GIT_COMMIT_SHA can stamp /build-info.json; the production verifier confirms the exact deployed commit.
+The application is a static Vite SPA. It has no server-side runtime configuration. Vercel system environment variables are exposed at build time so VERCEL_GIT_COMMIT_SHA can stamp /build-info.json; the production verifier confirms the exact deployed commit. `VITE_SENTRY_DSN` is an optional browser-ingest configuration described in the Phase 6 section above.
 
 The Vercel production project uses the stable solar-system-itspinions-projects.vercel.app alias (alongside its other Vercel aliases). HTTP requests redirect to HTTPS. Vercel serves Brotli or gzip compressed HTML and static assets. Hashed files under /assets/ use one-year immutable caching; HTML and build identity metadata revalidate.
 
