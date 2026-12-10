@@ -5,7 +5,7 @@ An interactive, cinematic 3D solar-system explorer built with **Three.js**, **Ty
 [![CI](https://github.com/ItsPinion/Solar-System/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ItsPinion/Solar-System/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ItsPinion/Solar-System)](https://github.com/ItsPinion/Solar-System/releases/latest)
 
-**Live demo:** solar-system-itspinion.vercel.app
+[**Live demo**](https://solar-system-itspinion.vercel.app/) 
 
 [![Solar System Explorer preview](docs/solar-system-overview.png)](https://solar-system-itspinions-projects.vercel.app)
 
